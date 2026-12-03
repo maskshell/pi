@@ -3,7 +3,7 @@
 // outbox, drafts, uploads, session screens) stayed behind: a wiring layer renders `ConversationPane` with the
 // transcript's items and callbacks.
 
-import { Button, CopyButton, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, CopyButton, Message as ElanorMessage, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	ArrowDownwardIcon,
 	AutorenewIcon,
@@ -14,23 +14,32 @@ import {
 	MoveUpIcon,
 	ReplyIcon,
 	RestartAltIcon,
-	SmartToyIcon,
 	StopCircleIcon,
+	useComponent,
 	WarningIcon,
 } from "@earendil-works/p3/v1/web";
 import {
+	createContext,
 	memo,
 	type ReactElement,
 	type ReactNode,
 	type Ref,
 	type RefObject,
 	useCallback,
+	useContext,
 	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
-import type { ChatItem, Item, ToolActivityTable } from "../model/index.ts";
+import {
+	type MessageSender,
+	type PersonNameOf,
+	SenderLine,
+	useMessageLabels,
+	useMessageTime,
+} from "../../transcript/contract.web.tsx";
+import type { ChatItem, Item, QueuedMessage, ToolActivityTable } from "../model/index.ts";
 import {
 	IconButton,
 	Markdown,
@@ -50,20 +59,20 @@ import { ActivityRow, CaughtUpAt } from "./activity.tsx";
 import styles from "./chat.module.css";
 import { ErrorNotice } from "./error-detail.tsx";
 import { useTouchOnly } from "./media.ts";
-import { messageParts } from "./quote-text.ts";
-import { QuoteReference } from "./quotes.tsx";
+import { messageParts, plainText } from "./quote-text.ts";
 import { MessageImages, ResultsView } from "./results.tsx";
 import { useReveal, useRevealing } from "./reveal.ts";
 
 /** An answer to quote: its row's key (which names it) and its text. */
 type QuotedAnswer = { readonly key: string; readonly text: string };
 
-// PORT: `Quoting` lived in prompt.tsx (the composer's quoting actions), which is data wiring and not ported. The
-// shape is kept so the pane's quoting props read as they did; the wiring layer provides the actions.
+/** The composer's quoting actions, provided by the wiring layer (session-view.tsx). */
 export type Quoting = {
+	/** A finished answer, quoted whole. */
 	readonly answer: (answer: QuotedAnswer) => void;
 	/** Markdown, quoted in the text. */
 	readonly text: (markdown: string) => void;
+	/** Text selected in the agent's prose, quoted in the text as Markdown, its code fenced. */
 	readonly selection: (selection: SelectionMenu.SelectionMenuSelection) => void;
 };
 
@@ -116,49 +125,172 @@ export const keepFocus = (event: { preventDefault(): void }): void => event.prev
 /** The icon of each point from which a conversation is different (a marker). */
 export const MARKER_ICONS = { compaction: CompressIcon, reset: RestartAltIcon } as const;
 
-/** What a subagent's message is, beside its name: nothing for its report, which is what one expects of it. */
-export const AGENT_INTENTS = { answered: "", failed: "failed", question: "question", note: "note" } as const;
+/** Who a message said to the model is from, as its item's fields say: a person, another agent, or neither. */
+type SenderFields = Pick<UserItem, "key" | "author" | "agent" | "peer">;
 
-/** Who a message said to the model is from, as its item says: a person, another agent, or neither (a tool's input). */
-export type Sender = {
-	readonly key: string;
-	readonly author?: Extract<Item, { type: "user" }>["author"];
-	readonly agent?: Extract<Item, { type: "user" }>["agent"];
-	readonly peer?: Extract<Item, { type: "user" }>["peer"];
-};
+/** Who sent a message, as its reader sees it: the reader, or someone its sender line names. */
+type Sender = { readonly kind: "reader" } | MessageSender;
 
 /**
- * Whose a message is, as its reader sees it: the reader's own (`user`, at the end side, alone there), another
- * person's (`other`) or another agent's (`agent`, also a tool's input that names no one), both at the start side.
- * `reader`: "owner", or the guest's ID; while not known, the owner's messages are the reader's. A message sent from
- * this page (`outgoing-…`) is always the reader's.
+ * Who sent the message with `fields`, read by person `reader` (`undefined` while not known: every person's message is
+ * the reader's), with the people's names (`nameOf`). A message sent from this page (`outgoing-…`) is the reader's.
  */
-export function sideOf(sender: Sender, reader: string | undefined): "user" | "other" | "agent" {
-	if (sender.key.startsWith("outgoing-")) return "user";
-	if (sender.agent || sender.peer || !sender.author) return "agent";
-	const own =
-		reader === undefined || reader === "owner"
-			? sender.author.kind === "owner"
-			: sender.author.kind === "guest" && sender.author.id === reader;
-	return own ? "user" : "other";
+function senderOf(fields: SenderFields, reader: string | undefined, nameOf: PersonNameOf): Sender {
+	if (fields.key.startsWith("outgoing-")) return { kind: "reader" };
+	if (fields.agent) return { kind: "subagent", name: fields.agent.from.name, intent: fields.agent.intent };
+	// The page does not look up another session's title yet (`inputItem` leaves it empty).
+	if (fields.peer) return { kind: "agent", title: fields.peer.title || undefined };
+	if (!fields.author) return { kind: "agent", title: undefined };
+	// p2's `owner` and `guest` authors reach p3 only as `EARLIER_INPUT`, an input placed before authors were recorded:
+	// the reader's own.
+	if (fields.author.kind !== "person" || reader === undefined || fields.author.id === reader)
+		return { kind: "reader" };
+	return { kind: "person", name: nameOf(fields.author.id) };
 }
 
-/** Whose a message that is not the reader's is, above it: an agent after a robot as small as the letters. */
-export function SenderLine({ sender, side, after }: { sender: Sender; side: "other" | "agent"; after?: string }) {
-	const name =
-		side === "other"
-			? (sender.author?.name ?? "Someone")
-			: sender.agent
-				? [sender.agent.from.name, AGENT_INTENTS[sender.agent.intent]].filter(Boolean).join(" · ")
-				: (sender.peer?.title ?? "Agent");
+const NO_NAMES: PersonNameOf = () => undefined;
+
+/** The names of the people writing in the conversation, for its sender lines (`ConversationPane` provides them). */
+const PersonNames = createContext<PersonNameOf>(NO_NAMES);
+
+/** Whether two messages are from one sender: a subagent by its conversation, a session by its id, a person by id. */
+function sameSender(one: SenderFields, other: SenderFields): boolean {
+	if (one.agent || other.agent) return one.agent?.from.conversationId === other.agent?.from.conversationId;
+	if (one.peer || other.peer) return one.peer?.id === other.peer?.id;
+	return one.author?.kind === other.author?.kind && one.author?.id === other.author?.id;
+}
+
+/** What a message said to the model shows: who it is from, its text, its pictures and its files' names. */
+type SaidMessage = SenderFields & Pick<UserItem, "text" | "images" | "files">;
+
+/**
+ * How a message stands: sent (at `at`, `undefined` for one shown without a time), with what the page says about it
+ * (`note`, such as "Not sent yet" or "Uploading…", which p3 never sets yet); or queued, with its run's mode as its note
+ * (`undefined` where the next message of the run carries it), and Edit for the reader's own (`onEdit`).
+ */
+type Said =
+	| { readonly kind: "sent"; readonly at: number | undefined; readonly note: string | undefined }
+	| {
+			readonly kind: "queued";
+			readonly note: QueuedMessage["mode"] | undefined;
+			readonly onEdit: (() => void) | undefined;
+	  };
+
+/**
+ * A message said to the model, sent or queued, as Elanor's `Message` (Max's Message spec): the reader's own at the end
+ * side, anyone else's at the start side under its sender line. One component for both, so a message keeps its look
+ * when the run takes it from the queue.
+ */
+function PersonMessage({ message, reader, said }: { message: SaidMessage; reader: string | undefined; said: Said }) {
+	const labels = useMessageLabels();
+	const time = useMessageTime();
+	const names = useContext(PersonNames);
+	const sender = senderOf(message, reader, names);
+	const own = sender.kind === "reader";
+	const PlacedSenderLine = useComponent(SenderLine);
+	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
+	const sent = said.kind === "sent" && said.at !== undefined && Number.isFinite(said.at) ? time(said.at) : undefined;
+	const note = said.kind === "sent" ? said.note : said.note === undefined ? undefined : labels.queued(said.note);
 	return (
-		// One line: another session's title may be long.
-		<Message.Meta className={styles.sender}>
-			{side === "agent" && <SmartToyIcon size="1.25em" aria-label="Agent" />}
-			<span>{after ? `${name} · ${after}` : name}</span>
-		</Message.Meta>
+		<ElanorMessage.Root
+			align={own ? "end" : "start"}
+			pending={said.kind === "queued"}
+			time={sent?.label}
+			className={own ? styles.hangEnd : styles.hangStart}
+			aria-label={own ? labels.you : undefined}
+			aria-roledescription={labels.role}
+		>
+			<ElanorMessage.Bubble className={styles.bubble}>
+				{sender.kind === "reader" || PlacedSenderLine === undefined ? null : <PlacedSenderLine sender={sender} />}
+				{/* PORT: whole pictures, as p2 Elanor had them, until max-roam takes the shared `MessagePictures`. */}
+				{message.images.length === 0 ? null : <MessageImages images={message.images} />}
+				{/* Show more is forgotten when VirtualList draws the row again (owner, D7: ERNDL-1471). */}
+				<ElanorMessage.Text showMoreLabel={labels.showMore} showLessLabel={labels.showLess}>
+					<SaidText text={message.text} />
+					{/* PORT: a line of names until files are chips in the text (the Chip spec). */}
+					{message.files.length === 0 ? null : <p className={styles.files}>{message.files.join(", ")}</p>}
+				</ElanorMessage.Text>
+				{sent === undefined ? null : (
+					<ElanorMessage.Info>
+						{/* Room for the "Not sent yet" clock on the reader's own, so the time does not shift when it goes. */}
+						{own ? <ElanorMessage.Status /> : null}
+						<ElanorMessage.Time dateTime={sent.dateTime} />
+					</ElanorMessage.Info>
+				)}
+			</ElanorMessage.Bubble>
+			{/* Edit takes it back into the composer, to change or delete it before the run takes it. */}
+			{said.kind === "queued" && own && said.onEdit !== undefined ? (
+				<ElanorMessage.Actions className={styles.queuedActions}>
+					<ActionTip label="Edit">
+						<IconButton size="medium" aria-label="Edit" onClick={said.onEdit}>
+							<EditIcon />
+						</IconButton>
+					</ActionTip>
+				</ElanorMessage.Actions>
+			) : null}
+			{note === undefined ? null : <ElanorMessage.Footer>{note}</ElanorMessage.Footer>}
+		</ElanorMessage.Root>
 	);
 }
+
+/**
+ * What a message said, as its bubble shows it: Markdown, its quotes as references to what it answers, in plain text
+ * cut to two lines (`Message.Quote`), not as an article's blockquotes. The text sent keeps them whole.
+ */
+function SaidText({ text }: { text: string }) {
+	const parts = messageParts(text);
+	if (!parts.some((part) => part.kind === "quote"))
+		return <Markdown text={text} components={messageMarkdown} breaks />;
+	return parts.map((part, index) =>
+		part.kind === "text" ? (
+			// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
+			<Markdown key={index} text={part.text} components={messageMarkdown} breaks />
+		) : (
+			// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
+			<ElanorMessage.Quote key={index}>{plainText(part.text)}</ElanorMessage.Quote>
+		),
+	);
+}
+
+/**
+ * The messages waiting for the run's next boundary, below the transcript's rows, each on the side of whom it is from,
+ * as it will be. Several in a row from one sender, queued the same way, share one note, below the last. Memoized: the
+ * list stays the same while the inbox does (`buildTranscript`), so a streamed piece of an answer does not render it.
+ */
+const QueuedMessages = memo(function QueuedMessages({
+	queued,
+	reader,
+	folding,
+	onEdit,
+}: {
+	queued: readonly Queued[];
+	reader: string | undefined;
+	folding: ReadonlySet<string> | undefined;
+	onEdit: ((key: string) => void) | undefined;
+}) {
+	return queued.map((message, index) => {
+		const next = queued[index + 1];
+		const shared = next !== undefined && next.mode === message.mode && sameSender(next, message);
+		return (
+			<div
+				key={message.key}
+				className={`${styles.row} ${styles.queuedSlot}`}
+				// Taken back to the composer: it folds away towards it before it goes (`queuedSlot`).
+				data-leaving={folding?.has(message.key) || undefined}
+			>
+				<PersonMessage
+					message={message}
+					reader={reader}
+					said={{
+						kind: "queued",
+						note: shared ? undefined : message.mode,
+						onEdit: onEdit === undefined ? undefined : () => onEdit(message.key),
+					}}
+				/>
+			</div>
+		);
+	});
+});
 
 export const itemKey = (item: ChatItem): string => item.key;
 /**
@@ -169,33 +301,6 @@ const toEndHold = (): number =>
 	tokenTime("--semantic-transition-movement-press-duration") +
 	tokenTime("--semantic-transition-movement-release-duration");
 export const NO_ITEMS: readonly ChatItem[] = [];
-
-/** One item of the chat: a person's message, a run of the agent's work (a wheel), its notes and its answer. */
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const dayInYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-
-/**
- * When a message was sent, as the transcript shows it: the time of day; before today also the day ("Yesterday", a
- * weekday within the week, else the date, with the year when it is another).
- */
-export function sentAt(at: number | undefined): { label: string; dateTime: string } | undefined {
-	if (at === undefined || !Number.isFinite(at) || at <= 0) return undefined;
-	const date = new Date(at);
-	const time = clock.format(date);
-	const start = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-	const days = Math.round((start(new Date()) - start(date)) / 86_400_000);
-	const label =
-		days <= 0
-			? time
-			: days === 1
-				? `Yesterday ${time}`
-				: days < 7
-					? `${weekday.format(date)} ${time}`
-					: `${(date.getFullYear() === new Date().getFullYear() ? day : dayInYear).format(date)}, ${time}`;
-	return { label, dateTime: date.toISOString() };
-}
 
 /**
  * The turn's last text, and how the answer ended if not by being finished: stopped by the reader, cut off at the
@@ -315,7 +420,10 @@ function AnswerFoot({
 	/** Quotes the answer in the composer; absent where the reader may not write. */
 	onQuote: ((answer: QuotedAnswer) => void) | undefined;
 }) {
-	const time = sentAt(item.message.timestamp);
+	const format = useMessageTime();
+	const at = item.message.timestamp;
+	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
+	const time = Number.isFinite(at) ? format(at) : undefined;
 	return (
 		<Message.Foot className={styles.answerFoot}>
 			<Message.Actions>
@@ -345,7 +453,7 @@ function AnswerFoot({
 					</ActionTip>
 				)}
 			</Message.Actions>
-			{time && (
+			{time === undefined ? null : (
 				<Message.Time className={styles.answerTime} dateTime={time.dateTime}>
 					{time.label}
 				</Message.Time>
@@ -486,43 +594,14 @@ export const ItemView = memo(function ItemView({
 	onDetail?: ((key: string, step: string | undefined) => void) | undefined;
 	/** Quotes the agent's prose, or text in it, in the composer; absent where the reader may not write. */
 	quoting?: Quoting | undefined;
-	/** Who is reading: "owner", or the guest's ID (`sideOf`): their own messages are at the end side, unnamed. */
+	/** Who is reading, their person id (`senderOf`): their own messages are at the end side, unnamed. */
 	reader: string | undefined;
 	onFillGap: (item: GapItem) => void;
 }) {
 	useWaiting(item.type === "activity" && item.working && item.steps.length === 0 ? item.key : undefined);
 	switch (item.type) {
-		case "user": {
-			// The reader's own message at the end side; anyone else's (another person's, another agent's: a subagent's
-			// report or question, another session's message) at the start side, saying whose it is.
-			const side = sideOf(item, reader);
-			// Its quotes as references to what it answers (quotes.tsx), not as an article's blockquotes.
-			const parts = messageParts(item.text);
-			const quoted = parts.some((part) => part.kind === "quote") ? parts : undefined;
-			return (
-				<Message.Root from={side} time={sentAt(item.at)}>
-					{side !== "user" && <SenderLine sender={item} side={side} />}
-					{/* Pictures first, as chat apps have them: the text ends the bubble, where its time is. */}
-					{item.images.length > 0 && <MessageImages images={item.images} />}
-					{!quoted ? (
-						<Markdown text={item.text} components={messageMarkdown} breaks />
-					) : (
-						quoted.map((part, index) =>
-							part.kind === "text" ? (
-								// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
-								<Markdown key={index} text={part.text} components={messageMarkdown} breaks />
-							) : (
-								// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
-								<QuoteReference key={index} text={part.text} />
-							),
-						)
-					)}
-					{item.files.length > 0 && <Message.Meta>{item.files.join(", ")}</Message.Meta>}
-					{/* What the page says about a message of its own: it is not sent yet. */}
-					{item.note && <Message.Meta>{item.note}</Message.Meta>}
-				</Message.Root>
-			);
-		}
+		case "user":
+			return <PersonMessage message={item} reader={reader} said={{ kind: "sent", at: item.at, note: item.note }} />;
 		// The agent's thinking and tool calls between its texts: a wheel.
 		case "activity":
 			return (
@@ -617,8 +696,8 @@ export function disclosureTime(): number {
 	return tokenTime("--semantic-transition-movement-disclosure-duration");
 }
 
-/** A message waiting for its turn while the agent works: the server's queued input, or one on its way there. */
-export type Queued = Sender & { readonly mode: string; readonly text: string };
+/** A message waiting for its turn while the agent works: the server's queued input, keyed for its row. */
+export type Queued = QueuedMessage & { readonly key: string };
 
 /** A message of the conversation that stands in the transcript's place while it loads: its lines' lengths. */
 type LoadingRow = { readonly from: "user" | "assistant"; readonly lines: readonly string[] };
@@ -701,8 +780,8 @@ export const ConversationPane = memo(function ConversationPane({
 	resyncedAt,
 	retrying,
 	tools,
-	owner,
-	reader = owner ? "owner" : undefined,
+	reader,
+	names,
 	list,
 	heights,
 	detail,
@@ -731,10 +810,10 @@ export const ConversationPane = memo(function ConversationPane({
 	/** The model's request failed and is tried again: when (ms), and why. */
 	retrying: { readonly at: number; readonly error: string } | undefined;
 	tools: ToolActivityTable;
-	/** Whether the owner is reading. */
-	owner: boolean;
-	/** Who is reading: "owner", or the guest's ID (`sideOf`); by default the owner, if `owner`. */
-	reader?: string | undefined;
+	/** Who is reading, their person id (`senderOf`); `undefined` while not known, or for an agent. */
+	reader: string | undefined;
+	/** People's names for the sender lines; a new function redraws the pane and every sender line. */
+	names: PersonNameOf;
 	list: RefObject<VirtualListHandle | null>;
 	/** The rows' heights as measured, kept with the conversation: it is laid out at once as it was. */
 	heights: Map<string, number>;
@@ -803,9 +882,8 @@ export const ConversationPane = memo(function ConversationPane({
 		const timer = setTimeout(() => setLeaving(undefined), leaveTime());
 		return () => clearTimeout(timer);
 	}, [leaving]);
-	const lastKey = items.at(-1)?.key;
 	const drawItem = useCallback(
-		(item: ChatItem) => (
+		(item: ChatItem, last: boolean) => (
 			<div className={styles.row}>
 				<ItemView
 					item={item}
@@ -815,11 +893,11 @@ export const ConversationPane = memo(function ConversationPane({
 					onDetail={onDetail}
 					quoting={quoting}
 					onFillGap={onFillGap}
-					onRetry={item.key === lastKey ? onRetry : undefined}
+					onRetry={last ? onRetry : undefined}
 				/>
 			</div>
 		),
-		[tools, reader, detail, onDetail, quoting, onFillGap, onRetry, lastKey],
+		[tools, reader, detail, onDetail, quoting, onFillGap, onRetry],
 	);
 	return (
 		<AgentTextMenu>
@@ -840,89 +918,52 @@ export const ConversationPane = memo(function ConversationPane({
 							{/* Only the rows near what the reader sees are drawn, however long the conversation. Its wheels
 						    roll only for what the reader sees happen. */}
 							<CaughtUpAt.Provider value={resyncedAt}>
-								<VirtualList
-									ref={list}
-									className={leaving ? styles.arriving : undefined}
-									items={items}
-									itemKey={itemKey}
-									heights={heights}
-									followEnd
-									growing={working || revealing}
-									holdEnd={working || revealing}
-									resyncedAt={resyncedAt}
-									onEndChange={setAtEnd}
-									onStartReached={onLoadEarlier}
-									startPlaceholder={
-										<div className={`${styles.row} ${styles.loadingEarlier}`}>
-											<Text className={styles.marker}>Loading earlier messages…</Text>
-										</div>
-									}
-									footer={
-										<>
-											{/* The marker the compaction will leave, already in its place and saying that it is going on. */}
-											{compacting && (
-												<div className={styles.row}>
-													<Marker active>
-														<CompressIcon />
-														Compacting context…
-													</Marker>
-												</div>
-											)}
-											{/* Waiting for the run's next boundary: each on the side of whom it is from, as it will be. */}
-											{queued.map((message) => {
-												const side = sideOf(message, reader);
-												return (
-													<div
-														key={message.key}
-														className={`${styles.row} ${styles.queuedSlot}`}
-														// Taken back to the composer: it folds away towards it before it goes
-														// (`queuedSlot`).
-														data-leaving={folding?.has(message.key) || undefined}
-													>
-														{/* The reader's own, with Edit to its left (`queuedRow`): taken back into the composer before the
-														    run takes it, to be changed or deleted there. The message comes first for a screen reader. */}
-														<div
-															className={
-																side === "user" && onEditQueued
-																	? styles.queuedRow
-																	: styles.queuedMessage
-															}
-														>
-															<Message.Root from={side} className={styles.queued}>
-																{side === "user" ? (
-																	<Message.Meta>Queued ({message.mode})</Message.Meta>
-																) : (
-																	<SenderLine sender={message} side={side} after="queued" />
-																)}
-																<Message.Body>{message.text}</Message.Body>
-															</Message.Root>
-															{side === "user" && onEditQueued && (
-																<div className={styles.queuedActions}>
-																	<ActionTip label="Edit">
-																		<IconButton
-																			size="medium"
-																			aria-label="Edit"
-																			onClick={() => onEditQueued(message.key)}
-																		>
-																			<EditIcon />
-																		</IconButton>
-																	</ActionTip>
-																</div>
-															)}
-														</div>
+								<PersonNames.Provider value={names}>
+									<VirtualList
+										ref={list}
+										className={leaving ? styles.arriving : undefined}
+										items={items}
+										itemKey={itemKey}
+										heights={heights}
+										followEnd
+										growing={working || revealing}
+										holdEnd={working || revealing}
+										resyncedAt={resyncedAt}
+										onEndChange={setAtEnd}
+										onStartReached={onLoadEarlier}
+										startPlaceholder={
+											<div className={`${styles.row} ${styles.loadingEarlier}`}>
+												<Text className={styles.marker}>Loading earlier messages…</Text>
+											</div>
+										}
+										footer={
+											<>
+												{/* The marker the compaction will leave, already in its place and saying that it is going on. */}
+												{compacting && (
+													<div className={styles.row}>
+														<Marker active>
+															<CompressIcon />
+															Compacting context…
+														</Marker>
 													</div>
-												);
-											})}
-											{retrying && (
-												<div className={styles.row}>
-													<Retrying retry={retrying} />
-												</div>
-											)}
-										</>
-									}
-								>
-									{drawItem}
-								</VirtualList>
+												)}
+												<QueuedMessages
+													queued={queued}
+													reader={reader}
+													folding={folding}
+													onEdit={onEditQueued}
+												/>
+												{retrying && (
+													<div className={styles.row}>
+														<Retrying retry={retrying} />
+													</div>
+												)}
+											</>
+										}
+									>
+										{drawItem}
+									</VirtualList>
+								</PersonNames.Provider>
 							</CaughtUpAt.Provider>
 						</Stack>
 					</ScrollArea.Content>
