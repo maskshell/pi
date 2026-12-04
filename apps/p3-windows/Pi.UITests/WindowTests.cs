@@ -280,6 +280,28 @@ public sealed class WindowTests
 	}
 
 	[TestMethod]
+	public void AReloadOnARouteOfThePagesOwnShowsThePageAgain()
+	{
+		// Astra, review of the migration, round 11: the stand-in's link moves to `/stand-in/next` without a load; a
+		// reload there found no file, and the window signed in again onto the owner link: the route was lost (measured).
+		// The stand-in serves its page there, as a Pi does.
+		App.WaitForPage();
+		Page.DevTools.Evaluate("document.querySelector('[data-stand-in-link]').click()");
+		PiApp.Until(
+			() => "the page's own route", () => Page.DevTools.Evaluate("location.pathname") == "\"/stand-in/next\"");
+		long before = Page.Asked;
+		Page.DevTools.Evaluate("setTimeout(() => location.reload(), 0)");
+		PiApp.Until(() => "the reloaded page asked", () => Page.Asked > before);
+		App.WaitForPage();
+		Assert.AreEqual("\"/stand-in/next\"", Page.DevTools.Evaluate("location.pathname"));
+		// Any name but the script's gets the page, also a drive-relative one: the stand-in chooses between its two files
+		// by a constant, and nothing of a request reaches a path (Astra, the fix review of round 11).
+		Assert.AreEqual("true", Page.DevTools.Evaluate(
+			"fetch('/C:win.ini').then((answer) => answer.text())" +
+			".then((text) => text.includes('<title>Pi stand-in</title>'))"));
+	}
+
+	[TestMethod]
 	public void ACoveredPageGetsNoKeyAndGetsTheKeyboardBackOnceShown()
 	{
 		App.Click(App.Control());

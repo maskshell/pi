@@ -66,7 +66,7 @@ public sealed partial class PiWindow : Window
 		windowed.PreferredMinimumWidth = 480;
 		windowed.PreferredMinimumHeight = 360;
 		AppWindow.SetPresenter(windowed);
-		layout = new TitlebarLayout(areas => page?.Update(areas), MarkCaption);
+		layout = new TitlebarLayout(areas => page?.Update(areas), MarkCaption, () => page?.PointerAt(null));
 		Place();
 		ApplyTheme();
 		var messages = new WindowSubclass(this);
@@ -74,9 +74,8 @@ public sealed partial class PiWindow : Window
 		FullScreenKey.Attach(this, messages, ToggleFullScreen);
 		CursorWatch.Start(this, messages.Window, cursor =>
 		{
-			var at = layout.Pointer(cursor);
-			page?.PointerAt(at);
-			return at is not null;
+			page?.PointerAt(layout.Pointer(cursor));
+			return layout.LookEachFrame;
 		});
 		Root.Loaded += OnLoaded;
 		Root.SizeChanged += OnSizeChanged;
@@ -182,29 +181,14 @@ public sealed partial class PiWindow : Window
 	void ReplacePage(PageHost gone)
 	{
 		if (closed || page != gone) return;
+		// Its browser ended, so nothing of it is shared with the next: closed first; the next one's cover rises in this
+		// same turn.
+		gone.Close();
+		Root.Children.Remove(gone.View);
 		environment = CreateEnvironment();
 		// The page's answers were the web view's that is gone.
 		layout.Drag(null);
-		Unawaited.Run(ReplaceAsync(gone), App.End);
-	}
-
-	/// <summary>
-	/// Starts the next web view, then closes <paramref name="gone"/>: in the same environment, closing its last web view
-	/// first would end the browser under the new one, which would take that for its own browser ending.
-	/// <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile.
-	/// </summary>
-	async Task ReplaceAsync(PageHost gone)
-	{
-		try
-		{
-			await StartPageAsync();
-		}
-		finally
-		{
-			gone.Close();
-			// A window closed meanwhile is torn down already.
-			if (!closed) Root.Children.Remove(gone.View);
-		}
+		Unawaited.Run(StartPageAsync(), App.End);
 	}
 
 	/// <summary>

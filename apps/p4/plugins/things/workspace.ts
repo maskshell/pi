@@ -40,6 +40,7 @@ import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { ChildRow } from "./lists.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { MovedUses, MoveReport } from "./moves.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 
 /**
@@ -156,6 +157,17 @@ export const Workspace = remote("things.workspace", {
 		archiveWorkspace: method(obj({ workspace: str(), archived: bool() }), obj({ archived: bool() })),
 		/** Removes `workspace`, right below (archived or not), with everything in it (target §8). */
 		removeWorkspace: method(obj({ workspace: str() })),
+		/**
+		 * Moves `workspace`, a live workspace right below, with everything in it to right below `to` in one commit (target
+		 * §8): Link here and in `to`; `to` live, holding workspaces, one its kind's `madeIn` names, not it nor below it.
+		 * The uses of groups managed by a workspace it leaves, at or below it, go with the move; answers how many.
+		 */
+		moveWorkspace: method(obj({ workspace: str(), to: str() }), MovedUses),
+		/**
+		 * What moving `workspace`, right below, to right below `to` would take from it (`MoveReport`), under the same
+		 * check as `moveWorkspace`; nothing written.
+		 */
+		moveReport: method(obj({ workspace: str(), to: str() }), MoveReport),
 		/** Shows or hides `thing`, which comes from above, here and below. */
 		hideThing: method(obj({ thing: str(), shown: bool() })),
 		/** The default for things from above here: shown or hidden until switched. */
@@ -181,12 +193,13 @@ export const Workspace = remote("things.workspace", {
 		/**
 		 * An invite link into here (target §10): `member` puts its redeemer in by name, `guest` into this workspace's
 		 * Guests group; for one use (the default) or several, valid `expires` ms (7 days when left out), joining `group`
-		 * too. Answers its path, the secret only in the fragment (kept hashed). Checked in the write: the group's
-		 * manager check passed by the caller, and a group a workspace manages used only at or below it.
+		 * too; `note` the inviter's ("for Leo"), offered to the newcomer, who names themself. Answers its path, the
+		 * secret only in the fragment (kept hashed). Checked in the write: the group's manager check passed by the
+		 * caller, and a group a workspace manages used only at or below it.
 		 */
 		invite: method(
 			obj({
-				name: str({ min: 1, max: 200 }),
+				note: opt(str({ min: 1, max: 200 })),
 				role: oneOf("member", "guest"),
 				uses: opt(oneOf("one", "several")),
 				expires: opt(int({ min: MINUTE, max: 90 * DAY })),
@@ -207,7 +220,15 @@ export const Workspace = remote("things.workspace", {
 		make: { label: messages.message("tickMake"), gives: ["makeThing", "makeWorkspace"] },
 		link: {
 			label: messages.message("tickLink"),
-			gives: ["linkThing", "unlinkThing", "moveThing", "archiveWorkspace", "removeWorkspace"],
+			gives: [
+				"linkThing",
+				"unlinkThing",
+				"moveThing",
+				"archiveWorkspace",
+				"removeWorkspace",
+				"moveWorkspace",
+				"moveReport",
+			],
 		},
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
 		rename: {
@@ -375,7 +396,6 @@ export const Pi = defineWorkspace("things.pi", {
 	leaf: false,
 	makers: "plugin",
 	input: obj({}),
-	views: ["things.admin"],
 });
 
 /** A plain workspace (a project, Family): holds things, people and workspaces; made by people. */

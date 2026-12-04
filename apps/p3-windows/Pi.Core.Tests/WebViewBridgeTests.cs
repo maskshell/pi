@@ -4,8 +4,9 @@
 // ones between left out), so one given after a hello reaches the page after it, and one given before a change before
 // it; what waits when the Pi trusted changes (a sign-in, also to the same Pi) goes nowhere; the numbers grow with each
 // hello and change, none before values or while signed out, and never start again in this web view, also not across a
-// sign-in; a change is sent only while a Pi is trusted; every script is observed. Continuations run on the test's own
-// thread (TestThread), as on the window's dispatcher.
+// sign-in; a change is sent only while a Pi is trusted; every script is observed, a pointer's apart with its check that
+// it is still the latest, one with values with its stamp, taken when its turn comes, not when it was queued.
+// Continuations run on the test's own thread (TestThread), as on the window's dispatcher.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -21,8 +22,22 @@ public sealed class WebViewBridgeTests
 	/// The scripts run so far, as kind and number and as written, and the run of each, to finish as the test says.
 	/// </summary>
 	readonly List<(string Sent, string Script, TaskCompletionSource Done)> runs = [];
-	/// <summary>Each script sent, as observed: its task, and whether its failure still counts.</summary>
-	readonly List<(Task Sent, Func<bool> Counts)> observed = [];
+	/// <summary>
+	/// Each script sent, as observed: its task and, for one with values (whose failure goes to the model), its stamps,
+	/// for a pointer's (whose failure goes to the pointer), whether it is still the latest pointer.
+	/// </summary>
+	readonly List<(Task Sent, Func<(ScriptStamp Called, ScriptStamp Failed)>? Stamped, Func<bool>? Latest)> observed =
+		[];
+
+	/// <summary>How many navigations started, as the model would stamp them: the test moves it.</summary>
+	int navigations;
+
+	/// <summary>
+	/// What the next script run fails with at once, as WebView2 may (none: it runs as the test says): thrown by the call
+	/// itself if <c>Throws</c>, else as the task it returns.
+	/// </summary>
+	(Exception Error, bool Throws)? refuseAtOnce;
+
 	WebViewBridge bridge = null!;
 
 	[TestInitialize]
@@ -31,9 +46,12 @@ public sealed class WebViewBridgeTests
 		{
 			var done = new TaskCompletionSource();
 			runs.Add((Scripts.Sent(script), script, done));
-			return done.Task;
+			if (refuseAtOnce is { Throws: true } thrown) throw thrown.Error;
+			return refuseAtOnce is { } refused ? Task.FromException(refused.Error) : done.Task;
 		},
-		(sent, counts) => observed.Add((sent, counts)));
+		number => new ScriptStamp(number, navigations, Navigating: false),
+		(sent, stamped) => observed.Add((sent, stamped, null)),
+		(sent, latest) => observed.Add((sent, null, latest)));
 
 	string[] Ran => [.. runs.Select(run => run.Sent)];
 
@@ -55,7 +73,7 @@ public sealed class WebViewBridgeTests
 	public void ScriptsRunOneAfterTheOtherInTheOrderSentAlsoAfterAFailure() => TestThread.Run(thread =>
 	{
 		SignIn();
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		bridge.Pointer(1, new CssPoint(10, 10));
 		bridge.Update(Wider);
 		thread.Drain();
@@ -69,6 +87,57 @@ public sealed class WebViewBridgeTests
 			new[] { "hello 1", "pointer 1", "values 2" }, Ran, "a failure holds up nothing after it");
 		Assert.AreEqual(3, observed.Count, "every script observed");
 		Assert.IsTrue(observed[1].Sent.IsFaulted);
+		// Each script with values observed with its number, for the model to tell a superseded failure.
+		CollectionAssert.AreEqual(
+			new long?[] { 1, null, 2 }, observed.Select(script => script.Stamped?.Invoke().Called.Number).ToArray());
+		Assert.AreEqual(2, bridge.LatestNumber);
+	});
+
+	[TestMethod]
+	public void AScriptIsStampedWhenItsTurnComesNotWhenItWasQueued() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 8: a retry queued behind a pointer held in flight was stamped before a
+		// download that started and ended while it waited, and its own failure was taken for an abort.
+		SignIn();
+		bridge.Pointer(1, new CssPoint(10, 10));
+		bridge.Hello();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1" }, Ran, "the hello waits behind the pointer");
+		navigations = 2;
+		runs[0].Done.SetResult();
+		thread.Drain();
+		runs[1].Done.SetException(new InvalidOperationException("refused"));
+		thread.Drain();
+		Assert.AreEqual(2, observed[1].Stamped!().Called.Navigations, "stamped when WebView2 was called");
+	});
+
+	[TestMethod]
+	public void AScriptsFailureIsStampedWhenItFailedNotWhenItIsHeard() => TestThread.Run(thread =>
+	{
+		// Astra, the fix review of round 8: a script WebView2 refused at once was taken for one a navigation aborted,
+		// when the navigation started before its failure was heard (a later turn).
+		SignIn();
+		// Both forms of refusing at once (Astra, review of the migration, round 9); not 0: a stamp never taken (default)
+		// would read 0 (Astra, the re-review of round 8's fixes).
+		foreach (bool throws in new[] { false, true })
+		{
+			navigations = 3;
+			refuseAtOnce = (new InvalidOperationException("refused"), throws);
+			bridge.Hello();
+			navigations = 4;
+			thread.Drain();
+			var (called, failed) = observed[^1].Stamped!();
+			Assert.AreEqual(3, called.Navigations, $"throws: {throws}");
+			Assert.AreEqual(3, failed.Navigations, $"stamped as it failed, before the navigation (throws: {throws})");
+		}
+		// One that fails later is stamped then.
+		refuseAtOnce = null;
+		bridge.Update(Wider);
+		thread.Drain();
+		navigations = 2;
+		runs[^1].Done.SetException(new InvalidOperationException("aborted"));
+		thread.Drain();
+		Assert.AreEqual(2, observed[^1].Stamped!().Failed.Navigations);
 	});
 
 	[TestMethod]
@@ -77,7 +146,7 @@ public sealed class WebViewBridgeTests
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
 		bridge.Pointer(2, new CssPoint(11, 10));
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		bridge.Pointer(3, new CssPoint(12, 10));
 		bridge.Pointer(4, null);
 		thread.Drain();
@@ -138,19 +207,19 @@ public sealed class WebViewBridgeTests
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
 		runs[0].Done.SetException(new OperationCanceledException("aborted"));
-		Assert.IsTrue(observed[0].Counts(), "pointer 1: the latest when it failed");
+		Assert.IsTrue(observed[0].Latest!(), "pointer 1: the latest when it failed");
 		bridge.Pointer(2, new CssPoint(11, 10));
 		thread.Drain();
 		Assert.IsFalse(observed[0].Sent.IsCompletedSuccessfully);
-		Assert.IsFalse(observed[0].Counts(), "pointer 1: 2 replaced it before its failure was heard");
-		// The latest one's failure counts; a hello's always does.
+		Assert.IsFalse(observed[0].Latest!(), "pointer 1: 2 replaced it before its failure was heard");
+		// The latest one's failure goes to the pointer; a hello's is the model's.
 		runs[1].Done.SetException(new OperationCanceledException("aborted"));
 		thread.Drain();
 		Assert.IsFalse(observed[1].Sent.IsCompletedSuccessfully);
-		Assert.IsTrue(observed[1].Counts(), "pointer 2: the latest");
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		Assert.IsTrue(observed[1].Latest!(), "pointer 2: the latest");
+		bridge.Hello();
 		bridge.Pointer(3, null);
-		Assert.IsTrue(observed[2].Counts(), "the hello, a newer pointer given");
+		Assert.IsNull(observed[2].Latest, "the hello: the model's");
 	});
 
 	[TestMethod]
@@ -160,7 +229,7 @@ public sealed class WebViewBridgeTests
 		// waiting pointer took the next sign-in's origin.
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		bridge.Pointer(2, new CssPoint(11, 10));
 		// Signed out and in again, to the same Pi.
 		bridge.Trust(null);
@@ -171,7 +240,7 @@ public sealed class WebViewBridgeTests
 		Assert.IsTrue(observed[1].Sent.IsCompletedSuccessfully, "the hello: nowhere to fail");
 		// What this sign-in sends goes, a pointer first: the place the one before held is no more.
 		bridge.Pointer(3, null);
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		thread.Drain();
 		runs[1].Done.SetResult();
 		thread.Drain();
@@ -181,23 +250,26 @@ public sealed class WebViewBridgeTests
 	[TestMethod]
 	public void NumbersGrowWithEachHelloAndChangeAndNeverStartAgain() => TestThread.Run(thread =>
 	{
-		Assert.IsNull(bridge.TakeNumber(), "no values");
+		Assert.IsNull(bridge.Hello(), "no values");
 		bridge.Update(Values);
-		Assert.IsNull(bridge.TakeNumber(), "no Pi trusted");
+		Assert.IsNull(bridge.Hello(), "no Pi trusted");
 		bridge.Trust(Pi);
-		Assert.AreEqual(1, bridge.TakeNumber());
+		Assert.AreEqual(1, bridge.Hello());
+		thread.Drain();
+		runs[0].Done.SetResult();
+		thread.Drain();
 		bridge.Update(Wider);
+		thread.Drain();
+		runs[1].Done.SetResult();
+		thread.Drain();
 		// Signed out: nothing sent, no number; signed in again, the numbers go on.
 		bridge.Trust(null);
 		bridge.Update(Values);
 		bridge.Pointer(1, null);
-		Assert.IsNull(bridge.TakeNumber());
+		Assert.IsNull(bridge.Hello());
 		bridge.Trust(Pi);
-		bridge.Hello(bridge.TakeNumber()!.Value);
-		foreach (var run in runs.ToList()) run.Done.SetResult();
+		Assert.AreEqual(3, bridge.Hello());
 		thread.Drain();
-		foreach (var run in runs.ToList()) run.Done.TrySetResult();
-		thread.Drain();
-		CollectionAssert.AreEqual(new[] { "values 2", "hello 3" }, Ran);
+		CollectionAssert.AreEqual(new[] { "hello 1", "values 2", "hello 3" }, Ran);
 	});
 }

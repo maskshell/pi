@@ -2,9 +2,11 @@
 // without WebView2: it runs each script through the web view's runner (`Pi/PageHost.cs` gives it WebView2's
 // `ExecuteScriptAsync`). It numbers the values it sends: the number grows with each `hello` and `values` and never
 // starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
-// Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
-// first (`TakeNumber`) so the window's model has counted the `hello` before its script is sent and observed (what a
-// script's failure was sent to: PageModel's `Sending`). A change goes to the document there now as `values`.
+// Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, which
+// it returns (PageLink tells the pointer, the model the state machine). A change goes to the document there now as
+// `values`. Each script with values is stamped (PageModel's `Stamp`) when its turn comes, right before WebView2 is
+// called, and again when it failed, as soon as this thread can know: a navigation that started only while it waited
+// behind another script, or only after it failed, did not abort it.
 //
 // The pointer in the titlebar area goes as `pointer`, in its place among the messages:
 //
@@ -18,16 +20,25 @@
 // no order between scripts in flight), so a pointer given again after a `hello` reaches the page after it, and the page
 // takes no pointer before its first `hello` (ERNDL-1474, section 4, the host's rule 4). A script that failed holds up
 // none after it. Every script sent to the document is observed, also one that fails before it returns a task: its
-// failure goes to the window's model (PageModel) on a later turn (PageHost), which decides by state what it means. A
+// failure goes to the window's model (PageModel) on a later turn (PageHost), which decides by state what it means; a
+// pointer's goes to the pointer (PagePointer), which gives it again at the next look if it is still the latest. A
 // script that throws in the page completes all the same (WebView2 gives `null`, as for one that found another origin),
 // so the app cannot tell: the scripts throw only in a page that replaced what they use (README, Known limits).
 namespace Pi.Core;
 
-/// <summary>The bridge to the page in one web view: the app's messages in.</summary>
+/// <summary>The bridge to the page in one web view: gives the page the app's messages, numbered and in order.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
-/// <param name="script">Observes each script sent to the document there, with whether its failure still counts when it
-/// is heard (a pointer's does not once a newer one was given).</param>
-public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool>> script)
+/// <param name="stamp">Stamps the script with the values numbered by its argument, now.</param>
+/// <param name="scriptSent">
+/// Observes each script with values sent to the document there, with its stamps when WebView2 was called and when it
+/// failed (read once it failed).
+/// </param>
+/// <param name="pointerSent">Observes each pointer's script, with whether it is still the latest pointer.</param>
+public sealed class WebViewBridge(
+	Func<string, Task> run,
+	Func<long, ScriptStamp> stamp,
+	Action<Task, Func<(ScriptStamp Called, ScriptStamp Failed)>> scriptSent,
+	Action<Task, Func<bool>> pointerSent)
 {
 	SafeAreas? areas;
 	Uri? origin;
@@ -69,20 +80,29 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool
 	public void Update(SafeAreas next)
 	{
 		areas = next;
-		if (TakeNumber() is { } number) Send(HostBridge.Values(next, number, origin!));
+		if (TakeNumber() is { } number) Send(HostBridge.Values(next, number, origin!), number);
 	}
 
 	/// <summary>
-	/// Numbers the current values anew: the number, none before any values or while signed out. The next send carries
-	/// it (a change, or a <c>hello</c>: <see cref="Hello"/>).
+	/// Numbers the current values anew: the number, none before any values or while signed out. The send it is taken
+	/// for carries it (a change, or a <c>hello</c>).
 	/// </summary>
-	public long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
+	long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
+
+	/// <summary>The number taken last (0: none yet).</summary>
+	public long LatestNumber => sequence;
 
 	/// <summary>
-	/// Sends the document there the app's <c>hello</c>: the current values with <paramref name="number"/>, taken from
-	/// <see cref="TakeNumber"/> in this turn. The document's ready with that number or a later one answers it.
+	/// Sends the document there the app's <c>hello</c>: the current values with a new number, which it returns; none
+	/// before any values or while signed out (nothing sent). The document's ready with that number or a later one
+	/// answers it.
 	/// </summary>
-	public void Hello(long number) => Send(HostBridge.Hello(areas!, number, origin!));
+	public long? Hello()
+	{
+		if (TakeNumber() is not { } number) return null;
+		Send(HostBridge.Hello(areas!, number, origin!), number);
+		return number;
+	}
 
 	/// <summary>
 	/// Gives the page the pointer numbered <paramref name="ask"/> at <paramref name="at"/> (none: it left the area), in
@@ -96,42 +116,53 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool
 		pointer = (ask, at);
 		if (waiting is not null && last == waitingPlace) return;
 		long place = ++places;
+		// Set before the place is sent, and its task kept after: with nothing in flight, the place runs inside `Send`.
 		waiting = place;
 		long sent = 0;
-		Send(
-			() =>
-			{
-				if (waiting != place) return null;
-				waiting = null;
-				sent = pointer.Ask;
-				return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
-			},
-			// A pointer a newer one replaced, before its failure was heard: the page misses nothing it needs.
-			() => pointer.Ask == sent);
-		waitingPlace = last;
+		var placed = Send(() =>
+		{
+			if (waiting != place) return null;
+			waiting = null;
+			sent = pointer.Ask;
+			return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
+		});
+		pointerSent(placed, () => pointer.Ask == sent);
+		waitingPlace = placed;
 	}
 
 	/// <summary>
-	/// Sends <paramref name="source"/> to the document there once the script before it was run; observed.
+	/// Sends <paramref name="source"/>, with the values numbered <paramref name="number"/>, to the document there once
+	/// the script before it was run, stamped then and when it failed; observed.
 	/// </summary>
-	void Send(string source) => Send(() => source, () => true);
+	void Send(string source, long number)
+	{
+		ScriptStamp called = default, failed = default;
+		var sent = Send(
+			() =>
+			{
+				called = stamp(number);
+				return source;
+			},
+			() => failed = stamp(number));
+		scriptSent(sent, () => (called, failed));
+	}
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once
-	/// the script before it was run; observed, its failure a failure while <paramref name="counts"/> holds.
+	/// the script before it was run, <paramref name="failed"/> told if it fails; its task, to observe.
 	/// </summary>
-	void Send(Func<string?> source, Func<bool> counts)
+	Task Send(Func<string?> source, Action? failed = null)
 	{
-		var sent = RunAfterAsync(last, source, connection);
+		var sent = RunAfterAsync(last, source, connection, failed);
 		last = sent;
-		script(sent, counts);
+		return sent;
 	}
 
 	/// <summary>
 	/// Runs the script <paramref name="source"/> makes once <paramref name="before"/> was run, whether it failed or not,
 	/// if the Pi trusted is still the one of <paramref name="sentIn"/>.
 	/// </summary>
-	async Task RunAfterAsync(Task before, Func<string?> source, int sentIn)
+	async Task RunAfterAsync(Task before, Func<string?> source, int sentIn, Action? failed)
 	{
 		try
 		{
@@ -142,7 +173,17 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool
 			// Observed with its own script.
 		}
 		if (sentIn != connection || source() is not { } made) return;
-		// WebView2 may refuse at once (a closed web view): the same failure as a task's.
-		await run(made);
+		try
+		{
+			// WebView2 may refuse at once (a closed web view): the same failure as a task's.
+			await run(made);
+		}
+		catch (Exception)
+		{
+			// Told as soon as this thread can know: inline for a call that failed at once, so a navigation that starts
+			// before the failure is heard (a later turn: ScriptFailure) is not taken for its cause.
+			failed?.Invoke();
+			throw;
+		}
 	}
 }

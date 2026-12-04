@@ -3,8 +3,10 @@
 // reads each of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another
 // version), and the window's model with its state machine and the bridge's numbering and sends (WebViewBridge, its
 // scripts run by the test and read back) follows every trace for any host and for the apps: whether the page is covered
-// after each event, and which `hello` and `values` the app sends, by number. The cases' host messages are the page's to
-// read (the app reads none), and its route keys the host's that speaks `route` (the app drops a route once it fits).
+// after each event, and which `hello` and `values` the app sends, by number (the pointer wired through PageLink, as in
+// PageHost, given again at each hello, its scripts in the same chain; the traces read none of them). The cases' host
+// messages are the page's to read (the app reads none), and its route keys the host's that speaks `route` (the app
+// drops a route once it fits).
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
 // model gets there as the app does: it signs in, is measured and loads the owner link, whose document commits; the
@@ -53,7 +55,7 @@ public sealed class ConformanceTests
 	}
 
 	[TestMethod]
-	public void TheWindowFollowsEveryTraceForAnyHostAndForTheApps()
+	public void TheWindowFollowsEveryTraceForAnyHostAndForTheApps() => TestThread.Run(thread =>
 	{
 		var traces = Cases().GetProperty("traces").EnumerateArray().ToList();
 		Assert.IsTrue(traces.Count > 0);
@@ -66,16 +68,20 @@ public sealed class ConformanceTests
 			foreach (var expected in trace.GetProperty("steps").EnumerateArray())
 			{
 				step++;
-				var sent = host.Take(expected.GetProperty("event"));
+				host.Take(expected.GetProperty("event"));
+				// What comes on a later turn counts too (a script's failure, a send): drained first (Astra, review of the
+				// migration, round 11).
+				thread.Drain();
+				CollectionAssert.AreEqual(Array.Empty<string>(), host.Failures, $"{name}, step {step}: every script ran");
 				var sends = expected.GetProperty("sends").EnumerateArray()
 					.Select(send => $"{send.GetProperty("kind").GetString()} {send.GetProperty("sequence").GetInt64()}")
 					.ToArray();
-				CollectionAssert.AreEqual(sends, sent.ToArray(), $"{name}, step {step}: sent");
+				CollectionAssert.AreEqual(sends, host.Sent.ToArray(), $"{name}, step {step}: sent");
 				Assert.AreEqual(
 					expected.GetProperty("covered").GetBoolean(), host.Covered, $"{name}, step {step}: {host.State}");
 			}
 		}
-	}
+	});
 
 	/// <summary>
 	/// A host as the app runs one, without WebView2: the window's model, its state machine and the bridge, at a trace's
@@ -84,7 +90,8 @@ public sealed class ConformanceTests
 	sealed class Host : IPageView, IPiChannel
 	{
 		readonly PageModel model;
-		readonly WebViewBridge bridge;
+		/// <summary>The link to the page, as PageHost has it: the bridge's scripts and the pointer.</summary>
+		readonly PageLink link;
 		/// <summary>The Pi the model trusts, which the bridge trusts from the trace's start.</summary>
 		Uri? trusted;
 		bool started;
@@ -95,12 +102,23 @@ public sealed class ConformanceTests
 		/// <summary>The bridge's hellos and values for the event under way, as the trace writes them.</summary>
 		readonly List<string> sent = [];
 
+		/// <summary>
+		/// What the app sent for the last event, as the trace writes it: read once the test drained the turns after it.
+		/// </summary>
+		public IReadOnlyList<string> Sent => sent;
+		/// <summary>
+		/// Every failure the link reported (a failed script would be one the trace does not read): none, the test checks.
+		/// </summary>
+		public List<string> Failures { get; } = [];
+
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
-			bridge = new WebViewBridge(Run, (_, _) => { });
-			bridge.Update(Values());
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
+			link = new PageLink(
+				Run, model.Stamp, (called, _) => Failures.Add($"script {called.Number}"), _ => { },
+				error => Failures.Add(error.Message));
+			link.Update(Values());
 			model.Measured();
 			model.Start();
 			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
@@ -108,15 +126,16 @@ public sealed class ConformanceTests
 			model.NavigationCompleted(navigation, unreachable: false);
 			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
 			started = true;
-			bridge.Trust(trusted);
+			link.Trust(trusted);
 		}
 
 		public WindowState State => model.State;
 
-		public bool Covered => model.State is not WindowState.Shown;
+		/// <summary>Whether the window was last told to show the cover (every state but shown).</summary>
+		public bool Covered { get; private set; } = true;
 
-		/// <summary>Takes a trace's <paramref name="event"/>; what the app sent for it, as the trace writes it.</summary>
-		public List<string> Take(JsonElement @event)
+		/// <summary>Takes a trace's <paramref name="event"/> (what the app sends for it: <see cref="Sent"/>).</summary>
+		public void Take(JsonElement @event)
 		{
 			sent.Clear();
 			switch (@event.GetProperty("kind").GetString())
@@ -132,22 +151,34 @@ public sealed class ConformanceTests
 					break;
 				case "values-changed":
 					width++;
-					bridge.Update(Values());
+					link.Update(Values());
 					break;
 				case var kind:
 					Assert.Fail($"an event the app does not know: {kind}");
 					break;
 			}
-			return [.. sent];
 		}
 
 		/// <summary>The values of a window as wide as <see cref="width"/>.</summary>
 		SafeAreas Values() => SafeAreas.Measure(width, new CaptionBar(48, 0, 138));
 
-		/// <summary>Runs a script the bridge sent: its hellos and values recorded, pointers left out.</summary>
+		/// <summary>
+		/// Runs a script the bridge sent: its hellos and values recorded, pointers left out. One it cannot read is a
+		/// failure recorded here: a pointer's failure would go to the pointer, not to the link's sink (Astra, the fix
+		/// review of round 10).
+		/// </summary>
 		Task Run(string script)
 		{
-			string message = Scripts.Sent(script);
+			string message;
+			try
+			{
+				message = Scripts.Sent(script);
+			}
+			catch (Exception error)
+			{
+				Failures.Add($"a script the trace cannot read: {error.Message}");
+				return Task.CompletedTask;
+			}
 			if (!message.StartsWith("pointer ", StringComparison.Ordinal)) sent.Add(message);
 			return Task.CompletedTask;
 		}
@@ -161,25 +192,23 @@ public sealed class ConformanceTests
 
 		public void Show(WindowState state)
 		{
+			Covered = state is not WindowState.Shown;
+			link.Show(state);
 		}
 
 		public void Trust(Uri? origin)
 		{
 			trusted = origin;
-			if (started) bridge.Trust(origin);
+			if (started) link.Trust(origin);
 		}
 
-		public long? TakeNumber() => bridge.TakeNumber();
+		public long LatestNumber => link.LatestNumber;
 
-		public void SendHello(long number) => bridge.Hello(number);
+		public long? SendHello() => link.SendHello();
 
-		public void GiveAgain()
-		{
-		}
+		public void GiveAgain() => link.GiveAgain();
 
-		public void Answered(PageMessage.Pointer answer)
-		{
-		}
+		public void Answered(PageMessage.Pointer answer) => link.Answered(answer);
 
 		public void Follow(Appearance preference)
 		{

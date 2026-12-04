@@ -63,6 +63,32 @@ public sealed class PagePointerTests
 	}
 
 	[TestMethod]
+	public void APointerLostIsGivenAgainAtTheNextLookAndAsksNothingMore()
+	{
+		// Astra, review of the migration, round 6: a pointer's failure went to the model, which asked the page again with
+		// a hello and could sign in again, also after a newer pointer reached the page.
+		pointer.Give(Here);
+		pointer.Lost();
+		pointer.Give(Here);
+		pointer.Give(Here);
+		CollectionAssert.AreEqual(new (long, CssPoint?)[] { (1, Here), (2, Here) }, sent, "once again, the same point");
+		// Lost again, a resting cursor makes no call each look; a move or a pointer given again goes (Astra, round 6).
+		pointer.Lost();
+		for (int look = 0; look < 5; look++) pointer.Give(Here);
+		Assert.AreEqual(2, sent.Count, "no more while it rests");
+		pointer.Give(There);
+		pointer.Lost();
+		pointer.Give(There);
+		CollectionAssert.AreEqual(
+			new (long, CssPoint?)[] { (1, Here), (2, Here), (3, There), (4, There) }, sent, "moved: once again");
+		pointer.Lost();
+		pointer.GiveAgain();
+		pointer.Lost();
+		pointer.Give(There);
+		Assert.AreEqual(6, sent.Count, "given again: once again");
+	}
+
+	[TestMethod]
 	public void APageThatStaysShownKeepsItsPointer()
 	{
 		// Astra, review of the migration, round 2: told again that it is shown (a hello asked again after a failed

@@ -4,13 +4,13 @@
 // there (TitlebarLayout marks that point as the window's caption). While the cover is up the page has no titlebar area
 // on screen and no pointer: it leaves as the cover rises (`Cover`), as on macOS.
 //
-// Every pointer given gets a new number (`ask`, growing, never starting again in this web view), and only an answer to
-// the pointer given last counts (another is dropped as it comes): an answer that was on its way while the pointer left
-// and came back to the same point is for a visit that ended, one to a document or a bridge before is for a page that is
-// gone. The page is given the pointer again after each `hello` the app sends and at each `bye` (`GiveAgain`), and an
-// answer counts only with the values of the latest `hello` or newer (`Hello`): a pointer sent just before a commit may
-// reach the next document, which answers with a number older than the commit's `hello`. A point given and not answered
-// yet is the page's.
+// Every pointer given gets a new number (`ask`, growing, never starting again in this web view), and only an answer
+// to the pointer given last counts (another is dropped as it comes): an answer that was on its way while the pointer
+// left and came back to the same point is for a visit that ended, one to a document or a bridge before is for a page
+// that is gone. The page is given the pointer again after each `hello` the app sends, at each `bye`, at a `hello` in
+// another version and at a sign-in's start (`GiveAgain`), and an answer counts only with the values of the latest
+// `hello` or newer (`Hello`): a pointer sent just before a commit may reach the next document, which answers with a
+// number older than the commit's `hello`. A point given and not answered yet is the page's.
 namespace Pi.Core;
 
 /// <summary>The pointer as the page hears of it, and where the window may drag.</summary>
@@ -31,15 +31,48 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	CssPoint? drag;
 	/// <summary>Whether the cover is up: the page then has no titlebar area on screen, and no pointer.</summary>
 	bool covered = true;
+	Delivery delivery;
+
+	/// <summary>Whether the pointer given last reached the page, as far as the app knows.</summary>
+	enum Delivery
+	{
+		/// <summary>Sent, no failure heard.</summary>
+		Sent,
+
+		/// <summary>Its script failed: given again at the next look at the cursor.</summary>
+		Lost,
+
+		/// <summary>Given again once after a failure: lost again, left the page's until it moves.</summary>
+		GivenAgain,
+	}
 
 	/// <summary>
-	/// Gives the page <paramref name="at"/> (in the area, or none) when it is not the point given last; none while the
-	/// cover is up.
+	/// Gives the page <paramref name="at"/> (in the area, or none) when it is not the point given last, or once more
+	/// when the one given last was lost; none while the cover is up.
 	/// </summary>
 	public void Give(CssPoint? at)
 	{
 		if (covered) at = null;
-		if (at != given) GiveAgain(at);
+		if (at != given)
+		{
+			GiveAgain(at);
+		}
+		else if (delivery is Delivery.Lost)
+		{
+			GiveAgain(at);
+			delivery = Delivery.GivenAgain;
+		}
+	}
+
+	/// <summary>
+	/// The pointer given last never reached the page (its script failed, a newer one not given since): the next look at
+	/// the cursor gives it again, also the same point, once; lost again, the point is left the page's (no drag there)
+	/// until the pointer moves or is given again, so a resting cursor makes no failing call each frame. Neither the
+	/// page nor the window is asked for more: a pointer missed is repaired by the next.
+	/// </summary>
+	public void Lost()
+	{
+		if (delivery is Delivery.Sent) delivery = Delivery.Lost;
 	}
 
 	/// <summary>
@@ -80,6 +113,7 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	void GiveAgain(CssPoint? at)
 	{
 		given = at;
+		delivery = Delivery.Sent;
 		answer = null;
 		send(++ask, at);
 		Decide();

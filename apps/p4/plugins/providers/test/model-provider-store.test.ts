@@ -18,7 +18,13 @@ import { eventually } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { ModelProviderInput, ModelProviderV1 } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
-import { type Person, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
+import {
+	type Person,
+	type ProvidersServer,
+	providersServer,
+	storedPendingCredentialCount,
+	storedProvider,
+} from "./server-world.ts";
 import { workerWorld } from "./worker-world.ts";
 
 const Kind = defineThing("providers.test-oauth", {
@@ -132,7 +138,7 @@ async function replaceThroughThing(person: Person, workspace: string, thing: str
 
 describe("refreshing", () => {
 	it("refreshes an expired credential once for two requests at once; both get the rotated one, which is stored", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		const [one, two] = await Promise.all([store.authorize({ thing }, context), store.authorize({ thing }, context)]);
 		assert.equal(test.state.refreshes, 1);
 		assert.deepEqual([one.auth.apiKey, two.auth.apiKey], ["access-1", "access-1"]);
@@ -197,7 +203,7 @@ describe("refreshing", () => {
 	it("refuses at once for two minutes after a failed refresh, logging no provider text; then one request tries again", async () => {
 		const logged: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => logged.push(args.map(String).join(" ")));
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		test.state.fail = true;
 		await assert.rejects(store.authorize({ thing }, context), signInAgain);
 		assert.equal((await rowOf(thing))?.status, "signInAgain");
@@ -214,7 +220,7 @@ describe("refreshing", () => {
 	it("keeps a rotated credential when its model cut fails without exposing provider diagnostics", async () => {
 		const logged: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => logged.push(args.map(String).join(" ")));
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		test.state.failModelCut = true;
 		assert.equal((await store.authorize({ thing }, context)).auth.apiKey, "access-1");
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
@@ -226,7 +232,7 @@ describe("refreshing", () => {
 
 describe("a refresh whose caller went away", () => {
 	it("keeps the refresh token its provider rotated", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		const caller = withCancel(context);
 		const first = store.authorize({ thing }, caller.context).catch(() => undefined);
 		caller.cancel(new Error("the caller went away"));
@@ -241,13 +247,133 @@ describe("a refresh whose caller went away", () => {
 });
 
 describe("a new credential", () => {
+	it("clears a prepared replacement that did not reach Secrets before restart", async () => {
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
+		const before = storedProvider(s.w, thing);
+		assert.ok(typeof before?.revision === "string");
+		assert.deepEqual(
+			await store.prepareCredential(
+				{
+					operation: "prepared-before-secrets",
+					kind: "signIn",
+					thing,
+					expectedRevision: before.revision,
+					change: { method: "api_key", models: ["fresh"], failedAt: 0, holder: "" },
+				},
+				context,
+			),
+			{ kind: "prepared" },
+		);
+		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
+
+		await s.w.reload("@earendil-works/p4-providers", context);
+		store = await s.host.get(ModelProviderStore, {}, context);
+		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
+		assert.equal(storedProvider(s.w, thing)?.revision, before.revision);
+		assert.deepEqual(await rowOf(thing), {
+			thing,
+			provider: test.provider.id,
+			method: "oauth",
+			status: "signedIn",
+			models: ["small"],
+		});
+	});
+
+	it("settles prepared metadata when restart finds the replacement in Secrets", async () => {
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
+		const before = storedProvider(s.w, thing);
+		assert.ok(typeof before?.token === "string");
+		assert.ok(typeof before.revision === "string");
+		const operation = "prepared-after-secrets";
+		const change = { method: "api_key" as const, models: ["fresh"], failedAt: 0, holder: "" };
+		assert.deepEqual(
+			await store.prepareCredential(
+				{ operation, kind: "signIn", thing, expectedRevision: before.revision, change },
+				context,
+			),
+			{ kind: "prepared" },
+		);
+		const value = Buffer.from(JSON.stringify({ type: "api_key", key: WINNER }), "utf8");
+		let revision: string;
+		try {
+			revision = await (await s.host.get(Secrets, {}, context)).replace(
+				{ thing, token: before.token, value, expectedRevision: before.revision },
+				context,
+			);
+		} finally {
+			value.fill(0);
+		}
+		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
+		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
+
+		await s.w.reload("@earendil-works/p4-providers", context);
+		store = await s.host.get(ModelProviderStore, {}, context);
+		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
+		assert.equal(storedProvider(s.w, thing)?.revision, revision);
+		assert.deepEqual(await rowOf(thing), {
+			thing,
+			provider: test.provider.id,
+			method: "api_key",
+			status: "signedIn",
+			models: ["fresh"],
+		});
+		assert.equal((await store.authorize({ thing }, context)).auth.apiKey, WINNER);
+	});
+
+	it("settles metadata when Secrets commits a replacement before result delivery fails", async () => {
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
+		const originalRoot = s.host.root.bind(s.host);
+		let failDelivery = true;
+		const mockedRoot = mock.method(s.host, "root", async (...args: Parameters<typeof s.host.root>) => {
+			const result = await originalRoot(...args);
+			if (failDelivery) {
+				failDelivery = false;
+				throw new Error("replacement result delivery failed");
+			}
+			return result;
+		});
+		try {
+			await assert.rejects(
+				store.replace({ thing, provider: test.provider.id, credential: { type: "api_key", key: WINNER } }, context),
+				/replacement result delivery failed/,
+			);
+		} finally {
+			mockedRoot.mock.restore();
+		}
+		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
+		assert.ok(
+			await stored(thing, (value) => new TextDecoder().decode(value).includes(WINNER)),
+			"the committed replacement was lost",
+		);
+		assert.deepEqual(await rowOf(thing), {
+			thing,
+			provider: test.provider.id,
+			method: "api_key",
+			status: "signedIn",
+			models: ["fresh"],
+		});
+	});
+
+	it("accepts no workspace selector", async () => {
+		await assert.rejects(
+			store.create(
+				{ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED } as Parameters<
+					typeof store.create
+				>[0],
+				context,
+			),
+			/workspace: unknown field/,
+		);
+		assert.equal(await rowOf(thing), undefined);
+	});
+
 	it("cuts models to the account's when the credential is written", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
 	});
 
 	it("bounds serialized UTF-8 bytes and leaves the existing credential unchanged", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		const original = await stored(thing, (_value, revision) => revision);
 		await assert.rejects(
 			store.replace(

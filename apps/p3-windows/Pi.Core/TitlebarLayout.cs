@@ -33,15 +33,18 @@ public readonly record struct PhysicalPoint(int X, int Y);
 /// <summary>The window's safe areas, the pointer in its titlebar area and its caption.</summary>
 /// <param name="areasChanged">Takes safe areas that differ from those before.</param>
 /// <param name="captionChanged">Takes a caption that differs from the one before.</param>
-public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<PhysicalRect[]> captionChanged)
+/// <param name="pointerLeft">The point given to the page last is no more (a new measure): the page hears that the
+/// pointer left, so the next look gives it anew with a new number.</param>
+public sealed class TitlebarLayout(
+	Action<SafeAreas> areasChanged, Action<PhysicalRect[]> captionChanged, Action pointerLeft)
 {
 	/// <summary>What the safe areas were made from last.</summary>
 	WindowMeasure? measure;
 	/// <summary>Physical pixels per CSS pixel, as measured last.</summary>
 	double pixels = 1;
-	/// <summary>Whether the cover is up: it is from the start.</summary>
-	bool covered = true;
-	/// <summary>The cursor's pixel and its point in the titlebar area, as given to the page last.</summary>
+	/// <summary>
+	/// The cursor's pixel and its point in the titlebar area, as looked at last (while covered, the page got none).
+	/// </summary>
 	(PhysicalPoint Pixel, CssPoint Point)? pointer;
 	/// <summary>The point the page answered as free to drag from, as told last.</summary>
 	CssPoint? drag;
@@ -50,6 +53,18 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 
 	/// <summary>The safe areas measured last; none before the first measure.</summary>
 	public SafeAreas? Areas { get; private set; }
+
+	/// <summary>
+	/// Whether the cover is up (it is from the start): the whole titlebar area is caption, and the page hears of no
+	/// pointer.
+	/// </summary>
+	public bool Covered { get; private set; } = true;
+
+	/// <summary>
+	/// Whether the cursor, as looked at last, is in a shown page's titlebar area: it is looked at again each frame then
+	/// (CursorWatch), every 100 ms otherwise (covered, the whole bar is caption, and the page hears of no pointer).
+	/// </summary>
+	public bool LookEachFrame => pointer is not null && !Covered;
 
 	/// <summary>Takes what the window measured: the safe areas and the caption again, if it changed.</summary>
 	public void Measure(WindowMeasure next)
@@ -68,10 +83,14 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 		bool changed = !areas.Equals(Areas);
 		if (changed) Areas = areas;
 		pixels = scale;
-		// The point given last was the cursor's in the titlebar area before (in full screen there is none): the next look
-		// gives it anew, and until the page answered it, it is the page's.
+		// The point given last, and the page's answer for it, were of the layout before (in full screen there is no
+		// titlebar area): the pointer leaves, the next look gives it anew, and until the page answered that, it is the
+		// page's (also a point the same in CSS pixels: a control may have moved there).
+		bool given = pointer is not null;
 		pointer = null;
+		drag = null;
 		MarkCaption();
+		if (given) pointerLeft();
 		if (changed) areasChanged(areas);
 	}
 
@@ -107,7 +126,7 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 	/// <summary>The cover is up (<paramref name="up"/>) or down.</summary>
 	public void Cover(bool up)
 	{
-		covered = up;
+		Covered = up;
 		MarkCaption();
 	}
 
@@ -115,7 +134,7 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 	void MarkCaption()
 	{
 		if (Areas is null) return;
-		PhysicalRect[] rects = covered ? [.. Physical(Areas.TitlebarArea)]
+		PhysicalRect[] rects = Covered ? [.. Physical(Areas.TitlebarArea)]
 			: pointer is { } given && given.Point == drag ? [new(given.Pixel.X, given.Pixel.Y, 1, 1)]
 			: [];
 		if (rects.SequenceEqual(caption)) return;
