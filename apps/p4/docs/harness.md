@@ -200,6 +200,16 @@ const write = withTicks(held.ref, "write");
 if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
 ```
 
+**Assuming a reference stays live.** A thing can go away mid-turn ([plugins.md](plugins.md) §7, "References go
+away"): the holding reruns the part without it, and a turn already running reads its last state once. A call on it
+rejects: let "it's gone" reach the agent, never fail the turn.
+
+```ts
+// right: a thing gone since the part ran renders its last text in this turn; the next turn no longer has it
+render: () => things.map(({ ref }) => withTicks(ref, "read")?.text.value ?? "").join("\n\n"),
+await edit.add(args, ctx).catch((error) => reportGone(thing, error)); // or let the rejection reach the agent
+```
+
 **Text where a script wants a value.**
 
 ```ts
