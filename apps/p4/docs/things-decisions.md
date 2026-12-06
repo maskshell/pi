@@ -1220,9 +1220,9 @@ problem and recommendation.
      - **Images:** the worker has one image processor (`WorkerRuntime.images`), and the harness fits every tool
        result's image to the conversation model's limits before it is stored (Durable's `fit-images`, after the
        always-installed extensions).
-     - **Testing a part in the real harness:** `plugins/harness/test/world.ts` for the built-in plugins;
-       `testHarness` in `/v1/testing` for third-party ones is
-       [ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331).
+     - **Testing a part in the real harness:** `plugins/harness/test/world.ts` for the built-in plugins (stand-ins);
+       a plugin's part with an agent: `testHarness` in `/v1/testing`
+       ([ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331)).
 
 ## T1's polish (ERNDL-1244, 2026-12-01)
 
@@ -2233,7 +2233,7 @@ builds it.
        change) and a defaults row of the app's own (the screen would import the kind). Use inherited unlinks the one
        there (Link, not fixed).
      - **The model picker with nothing to pick** (no providers, or providers whose accounts offer no model) shows the
-       no-models line, or a chosen model marked not available; its chip, and the sheet it owns, go.
+       no-models line, or a chosen model marked not available; its model trigger, and the sheet it owns, go.
      - **Known consequences:** a project's Defaults are fixed, so its screen never offers Use inherited; a session is a
        leaf, so its own defaults change nothing below it; hiding the defaults that apply where a nearer thing of the
        kind dropped the farther ones (decision 75) leaves none applying there.

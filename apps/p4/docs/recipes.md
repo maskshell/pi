@@ -2311,7 +2311,7 @@ describe("counting", () => {
   while held, GC of holds and counted work ([`testing.md`](testing.md) "The rules").
 - A workspace kind or several plugins: `world(context, [facets])` (`plugins/things/test/world.ts`).
 - These helpers are the built-in plugins' (`apps/p4/plugins/things/test/`); a plugin of another root tests through
-  `/v1/testing` (`testPlugin`, `testServer`).
+  `/v1/testing` (`testPlugin`, `testServer`, `testHarness`).
 - The recipe plugins have no plan test and no browser test: copy notes' plans
   (`plugins/things/test/plans.test.ts:130-132`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
 
@@ -2319,8 +2319,8 @@ See: [`testing.md`](testing.md).
 
 ### I want to test an agent tool
 
-`kindServer.giving` builds the kind's harness part from its worker facet with real references held as the session's
-agent; `runTool` runs a tool as the agent would, `toolNames` lists them.
+`kindServer.giving` (a built-in helper) builds the kind's harness part from its worker facet with real references held
+as the session's agent; `runTool` runs a tool as the agent would, `toolNames` lists them.
 
 ```ts
 // rc-tally/test/worker.test.ts
@@ -2350,12 +2350,90 @@ const S1 = ids.session("s1");
   reaches the held reference after the write: wait on its `state` (the test above), as
   `plugins/notes/test/worker.test.ts:147-169` does.
 - `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
-  types require the schema, not the value). Only a script through code mode catches that:
-  `plugins/harness/test/codemode.test.ts:652-723`.
+  types require the schema, not the value). Only a script through code mode catches that: `testHarness` below.
 - Test with nothing held too (`[]`: no tools), and a hook by calling it ([a hook while
   held](#i-want-a-hook-while-my-kind-is-held-a-gate)).
-- A part needing a model's answer runs on a real server: [the next
-  recipe](#i-want-to-test-against-a-real-server-with-a-model).
+
+With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
+the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
+The agent works in `h.workspace`; what it is given there it holds (`h.held` waits for it). `h.respond` sets the
+model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
+`h.sections` read what the model received.
+
+```ts
+// rc-tally/test/harness.test.ts
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import {
+  owner,
+  TEST_MODEL_PROVIDER,
+  type TestHarness,
+  type TestServer,
+  testHarness,
+  testServer,
+} from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { TallyKind } from "../contract.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+let t: TestServer;
+let h: TestHarness;
+beforeEach(async () => {
+  // The test model provider gives the agent its faux model; the harness's worker loads the tally's worker facet.
+  t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+  h = await testHarness(t, { plugins: [ROOT] }, context);
+});
+afterEach(async () => {
+  // The server closes also when the harness's close throws (that failure still fails the case).
+  try {
+    await h?.close(context);
+  } finally {
+    await t?.close(context);
+  }
+});
+
+it("counts a tally from a script, and the prompt shows the new count", async () => {
+  // A tally where the agent works: its agents get Count by default, so the worker holds it, a moment after the make.
+  const { person } = await owner(t, context);
+  const tally = await t.host.root(async (ctx) => {
+    const by = { kind: "person", person } as const;
+    const things = await ctx.get(Things, {});
+    return (await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx)).thing;
+  }, context);
+  await h.held(tally, (held) => held.granted.has("write"), context);
+  // The model's answers: a script calling the tally's tools, then a plain answer.
+  const code =
+    "const [laps] = await tools.tally_list({}); return await tools.tally_add({ tally: laps.tally, by: 2 });";
+  h.respond([
+    fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+    fauxAssistantMessage([fauxText("Counted.")]),
+  ]);
+  assert.equal((await h.ask("Count two laps.", context)).status, "done");
+  assert.match(h.results()[0]!.text, /"count":2/);
+  // The section renders before each request: the next one shows the count.
+  h.respond([fauxAssistantMessage([fauxText("Two.")])]);
+  await h.ask("How many?", context);
+  assert.equal(h.sections().get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
+});
+```
+
+- Wait with `h.held(thing, until, ctx)` before `ask`: a make (or a grant changed) reaches the worker's holding a
+  moment later; `until` reads the held entry (`granted`).
+- `h.results()` and `h.sections()` are the main conversation's latest request as the model received it, after your
+  `beforeRequest` hooks. `ask` waits on the current worker: for work under way across `h.restart`, submit with
+  `(await h.harness(ctx)).submit(...)` and wait in the next worker by the submission's id.
+- Close the harness, then the server in a `finally`: a failing close still closes the server.
+- `h.workspace` is a plain workspace made for the agent, not a session workspace (its id is the session's): the
+  server starts no worker of its own for it. A grant changed there reruns the part, as in a session.
+- A script catches a tool that drops `structuredOutput`; a direct tool (`direct: true`) is the model's own tool call
+  (`fauxToolCall(name, args)`).
+- `h.restart(ctx)` stops the worker and starts the next on its store (the conversation resumes; a restart asked while
+  one runs joins it); after an edit of your worker facet, `t.apply(ctx)` then `h.reload(ctx)`; `h.close(ctx)` is for
+  good ([`testing.md`](testing.md) "The part with an agent").
 
 See: [`testing.md`](testing.md) "The rules"; target
 [§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).
