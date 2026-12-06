@@ -17,8 +17,8 @@ import { afterEach, beforeEach, describe, it, type TestContext } from "node:test
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineThing,
 	type PersonId,
+	plugin,
 	type Reference,
 	type ThingOrWorkspaceId,
 	until,
@@ -34,6 +34,8 @@ import { type KindsLookup, ownerAnswer } from "../rules.ts";
 import { NO_PARENT } from "../tables.ts";
 import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 /** Another source: Everyone's row beside the test's own (a source's `setTicks` replaces all its rows). */
@@ -169,7 +171,11 @@ describe("reading stored ticks", () => {
 		db.exec(`VACUUM INTO '${copy}'`);
 		db.close();
 		const old = new DatabaseSync(copy);
-		const moved = old.prepare(`UPDATE "things.store:things.ticks" SET version = 1 WHERE thing = ?`).run(pi);
+		const moved = old
+			.prepare(
+				`UPDATE "@earendil-works/p4-things.store:@earendil-works/p4-things.ticks" SET version = 1 WHERE thing = ?`,
+			)
+			.run(pi);
 		old.close();
 		assert.ok(Number(moved.changes) >= 4, "the rows are at version 1");
 		const refused = refusals(t);
@@ -202,10 +208,9 @@ describe("reading stored ticks", () => {
 		db.exec(`VACUUM INTO '${copy}'`);
 		db.close();
 		const old = new DatabaseSync(copy);
-		old.prepare(`UPDATE "things.store:things.ticks" SET version = 7 WHERE thing = ? AND party = ?`).run(
-			pi,
-			JSON.stringify(ada.party),
-		);
+		old.prepare(
+			`UPDATE "@earendil-works/p4-things.store:@earendil-works/p4-things.ticks" SET version = 7 WHERE thing = ? AND party = ?`,
+		).run(pi, JSON.stringify(ada.party));
 		old.close();
 		const refused = refusals(t);
 		const later = await world(context, [], { at: copy });
@@ -305,18 +310,17 @@ describe("an uninstalled kind's rows at its older versions", () => {
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		await writeRows(store, pi, thing, ann.party, ["write"], true);
 		await writeRows(store, pi, thing, ada.party, ["draw"], false);
-		// A copy of the store whose rows of Ann and Ada are at a version no registration recorded, opened without the kind.
+		// A copy of the store whose rows of Ann and Ada are at a version no registration recorded, opened without the
+		// kind.
 		const copy = join(await mkdtemp(join(tmpdir(), "p4-unrecorded-")), "store.sqlite");
 		t.after(() => rm(dirname(copy), { recursive: true, force: true }));
 		const db = new DatabaseSync(w.path, { readOnly: true });
 		db.exec(`VACUUM INTO '${copy}'`);
 		db.close();
 		const old = new DatabaseSync(copy);
-		old.prepare(`UPDATE "things.store:things.ticks" SET version = 7 WHERE thing = ? AND party IN (?, ?)`).run(
-			thing,
-			JSON.stringify(ann.party),
-			JSON.stringify(ada.party),
-		);
+		old.prepare(
+			`UPDATE "@earendil-works/p4-things.store:@earendil-works/p4-things.ticks" SET version = 7 WHERE thing = ? AND party IN (?, ?)`,
+		).run(thing, JSON.stringify(ann.party), JSON.stringify(ada.party));
 		old.close();
 		const refused = refusals(t);
 		const later = await world(context, [], { at: copy, without: [BOARD_PLUGIN] });
@@ -340,7 +344,7 @@ describe("an uninstalled kind's rows at its older versions", () => {
 describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => {
 	it("lists a kind's ticks once per generation: an owner's answer of a wide kind reads no tick's audience again", () => {
 		const names = Array.from({ length: 24 }, (_, i) => `tick${String(i).padStart(2, "0")}`);
-		const Wide = defineThing("test.wide", {
+		const Wide = testNames.thing("wide", {
 			version: 1,
 			ticks: {
 				...Object.fromEntries(names.map((name) => [name, { label: label(name) }])),

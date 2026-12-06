@@ -1,8 +1,8 @@
-// The owner's live view of plugins and Apply (`control.plugins`, target §21): what every plugin is, what is changed,
-// what fails now on each host that runs, the last apply as the base recorded it (history), and `apply()`. Data only,
-// promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and read a plugin's state
-// with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure counts only while it is
-// a running host's current one) is written once.
+// The owner's live view of plugins and Apply (`@earendil-works/p4-control.plugins`, target §21): what every plugin is,
+// what is changed, what fails now on each host that runs, the last apply as the base recorded it (history), and
+// `apply()`. Data only, promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and
+// read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure
+// counts only while it is a running host's current one) is written once.
 
 import {
 	arr,
@@ -15,7 +15,6 @@ import {
 	obj,
 	oneOf,
 	PluginName,
-	remote,
 	Server,
 	SessionId,
 	type Static,
@@ -23,6 +22,7 @@ import {
 	union,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
+import { controlPlugin } from "./plugin.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
@@ -125,7 +125,7 @@ export type PluginMarks = Static<typeof PluginMarks>;
  * current failures, `lastApply` the last apply as recorded (history: a host it names may have restarted since);
  * `apply()` runs the base's one apply path and answers its record's number, the record itself arriving as `lastApply`.
  */
-export const ControlPlugins = remote("control.plugins", {
+export const ControlPlugins = controlPlugin.remote("plugins", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -144,7 +144,10 @@ export const ControlPlugins = remote("control.plugins", {
 	},
 });
 
-/** The plugins failing now on some host that runs (`control.plugins`' `failures`); the last apply is not read. */
+/**
+ * The plugins failing now on some host that runs (`@earendil-works/p4-control.plugins`' `failures`); the last apply is
+ * not read.
+ */
 export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<PluginName> {
 	const failing = new Set<PluginName>();
 	for (const { failed } of failures) for (const { plugin } of failed) failing.add(plugin);

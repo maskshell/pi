@@ -7,7 +7,6 @@
 
 import {
 	defineFacet,
-	defineMessages,
 	type ModelChoice,
 	type ModelId,
 	type ProviderId,
@@ -17,8 +16,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { appView, FolderIcon, ModelPicker, useNewSessionModels, useSessionModels } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { providersPickerPlugin } from "./plugin.ts";
 
-const messages = defineMessages("providers-picker", { en: { home: "Picker" } });
+const messages = providersPickerPlugin.messages({ en: { home: "Picker" } });
 
 /** A fixed provider's id: the test plugin's own, made here. */
 const providerId = (id: string) => id as ProviderId;
@@ -46,7 +46,12 @@ const ROWS = [
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "providers-picker.home", title: messages.message("home"), Icon: FolderIcon, View: Pickers });
+	appView(self, {
+		app: providersPickerPlugin.app("home"),
+		title: messages.message("home"),
+		Icon: FolderIcon,
+		View: Pickers,
+	});
 });
 
 /** Where the test names what the hooks are asked for. */

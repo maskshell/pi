@@ -36,9 +36,13 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
+
+/** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
+export const THINGS_PLUGIN: PluginName = thingsPlugin.name;
 
 /** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
-export const WORKSPACE_KIND = "things.workspace" as KindName;
+export const WORKSPACE_KIND: KindName = thingsPlugin.kindName("workspace");
 
 /** No kind: what names none where a kind name is asked (no interface implemented, a filter of every kind). */
 export const NO_KIND = "" as KindName;
@@ -52,15 +56,26 @@ export const TickFor = oneOf("agents", "people", "all");
 /** Whom a tick can be given (see `TickFor`). */
 export type TickFor = Static<typeof TickFor>;
 
-/** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
-export const THINGS_PLUGIN = "@earendil-works/p4-things" as PluginName;
-
 /**
  * The plugin that contributed registry row `item`: Chord's registry rows name it as text (a package name), so this is
  * where the things layer reads one as a `PluginName`.
  */
 export function pluginOf(item: { readonly plugin: string }): PluginName {
 	return item.plugin as PluginName;
+}
+
+/**
+ * The refusal of a registration by plugin `plugin` declaring `name` (target §2, "Names": only package P declares
+ * `P.<short>`, its catalog's namespace `P`, its routes under `/x/P/`): what the registration throws or reports, or
+ * `undefined` when `name` is `plugin`'s. A declared name's package is everything before its last dot (a short name
+ * holds none); a route is a path (`/…`), checked by its prefix.
+ */
+export function foreignName(plugin: string, name: string): string | undefined {
+	const dot = name.lastIndexOf(".");
+	const own = name.startsWith("/")
+		? name.startsWith(`/x/${plugin}/`)
+		: name === plugin || (dot > 0 && name.slice(0, dot) === plugin);
+	return own ? undefined : `${plugin} registers ${name}: not its package`;
 }
 
 /**
@@ -202,7 +217,10 @@ export const NO_PERSON = "" as PersonId;
 export const EVERYONE = "everyone" as PartyKey;
 export const AGENTS = "agents" as PartyKey;
 
-/** The Agents party's caller key: what the World answers for every session's agents (`givesTo(self, ws, AGENTS_CALLER)`). */
+/**
+ * The Agents party's caller key: what the World answers for every session's agents (`givesTo(self, ws,
+ * AGENTS_CALLER)`).
+ */
 export const AGENTS_CALLER = "agents" as CallerKey;
 
 /**

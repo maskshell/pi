@@ -84,7 +84,7 @@ const APPS: readonly Mutation[] = [
 		find: 'if (asked !== undefined) return { kind: "app", app: asked, root: rootOf(asked, path) };',
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'admin.app@-'",
+		fails: "expected: '@earendil-works/p4-admin.app@-'",
 	},
 	{
 		rule: "ERNDL-1409 pickApp: `?view=` means no app",
@@ -100,7 +100,7 @@ const APPS: readonly Mutation[] = [
 		find: 'if (anchored !== undefined) return { kind: "app", app: anchored, root: row.workspace };',
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'coding.app@coding'",
+		fails: "expected: '@earendil-works/p4-coding.app@coding'",
 	},
 	{
 		rule: "ERNDL-1409 pickApp: the nearest anchored app is the deepest row",
@@ -116,7 +116,7 @@ const APPS: readonly Mutation[] = [
 		find: "if (anchored !== undefined) return",
 		replace: "if (anchored !== undefined && row.present) return",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'coding.app@coding'",
+		fails: "expected: '@earendil-works/p4-coding.app@coding'",
 	},
 	{
 		rule: "ERNDL-1409 pickApp: an anchored `?app=` takes the nearest row of its root kind as its root",
@@ -148,7 +148,7 @@ const APPS: readonly Mutation[] = [
 		find: "const app = byId(installDefault) ?? apps.firstGlobal;",
 		replace: "const app = byId(installDefault);",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'admin.app@-'",
+		fails: "expected: '@earendil-works/p4-admin.app@-'",
 	},
 	{
 		rule: "ERNDL-1409 home: the picked app is written into the address in place (in a browser)",
@@ -156,7 +156,7 @@ const APPS: readonly Mutation[] = [
 		find: 'if (route.app !== app.app.app) return { kind: "replace", path: homePath(route.piece, app.app.app) };',
 		replace: "",
 		tests: [`${T}/test/page-view.test.ts`],
-		fails: "/?app=test-app.global",
+		fails: "/?app=p4-test-app.global",
 	},
 	{
 		rule: "ERNDL-1409 home: the piece is kept when the app is written in (in a browser)",
@@ -164,7 +164,7 @@ const APPS: readonly Mutation[] = [
 		find: "path: homePath(route.piece, app.app.app)",
 		replace: "path: homePath([], app.app.app)",
 		tests: [`${T}/test/page-view.test.ts`],
-		fails: "/-/x?app=test-app.global",
+		fails: "/-/x?app=p4-test-app.global",
 	},
 	{
 		rule: "ERNDL-1409 the page host: a target's picked app is written in, the piece kept (in a browser)",
@@ -172,7 +172,7 @@ const APPS: readonly Mutation[] = [
 		find: 'targetPath(route.path, target, { kind: "app", app: app.app.app }, piece)',
 		replace: 'targetPath(route.path, target, { kind: "app", app: app.app.app })',
 		tests: [`${T}/test/page-view.test.ts`],
-		fails: "/-/t2?app=test-app.app",
+		fails: "/-/t2?app=p4-test-app.app",
 	},
 	{
 		rule: "ERNDL-1409 the page host: the app's start has no focus (in a browser)",
@@ -462,15 +462,15 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 equal descendants sources share one World view",
 		file: `${T}/world.ts`,
-		find: `this.views.attachBuilt(\`things.descendants/\${kinds.join("/")}\`,`,
-		replace: `this.views.attachBuilt(\`things.descendants/\${kinds.join("/")}/\${Math.random()}\`,`,
+		find: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
+		replace: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}:\${Math.random()}\`,`,
 		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 	{
 		rule: "ERNDL-1409 a descendants view per set of kinds",
 		file: `${T}/world.ts`,
-		find: `this.views.attachBuilt(\`things.descendants/\${kinds.join("/")}\`,`,
-		replace: 'this.views.attachBuilt("things.descendants",',
+		find: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
+		replace: "this.views.attachBuilt(DESCENDANTS_VIEW,",
 		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 ];
@@ -1531,6 +1531,50 @@ const OWNERS: readonly Mutation[] = [
 ];
 
 /** The mutations, one per rule or fix the design names. */
+/** ERNDL-1539 round 1: names holding `/` and `.`, the World's own view names, the rule of a registration's names. */
+const NAMES_1539: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1539 r1: the descendants list splits the kind names the page joined with `,`",
+		file: `${T}/list-objects.ts`,
+		find: '(kinds.split(",") as KindName[])',
+		replace: '(kinds.split("/") as KindName[])',
+		tests: [`${T}/test/descendants-list.test.ts`],
+		fails: "a scoped kind's workspace is listed",
+	},
+	{
+		rule: "ERNDL-1539 r1: Workspace.children's view is named as the things plugin's",
+		file: `${T}/world.ts`,
+		find: 'const CHILDREN_VIEW = thingsPlugin.id("children");',
+		replace: 'const CHILDREN_VIEW = "things.children";',
+		tests: [`${T}/test/world.test.ts`],
+		fails: "Workspace.children and the Selection are two views",
+	},
+	{
+		rule: "ERNDL-1539 r1: a plugin's main catalog namespace is its own",
+		file: `${T}/contract.ts`,
+		find: ": name === plugin || (dot > 0 && name.slice(0, dot) === plugin);",
+		replace: ": dot > 0 && name.slice(0, dot) === plugin;",
+		tests: [`${T}/test/contract.test.ts`],
+		fails: "a main catalog is its own",
+	},
+	{
+		rule: "ERNDL-1539 r1: a route is the plugin's under /x/<package>/ only",
+		file: `${T}/contract.ts`,
+		find: `? name.startsWith(\`/x/\${plugin}/\`)`,
+		replace: "? name.includes(plugin)",
+		tests: [`${T}/test/contract.test.ts`],
+		fails: "another's /x/ route is refused",
+	},
+	{
+		rule: "ERNDL-1539 r1: a mark name past the wire's bound is refused at declaration",
+		file: `${T}/marks.ts`,
+		find: "if (name.length > MARK_NAME_MAX) throw",
+		replace: "if (name.length > 100000) throw",
+		tests: ["test/plugin.test.ts"],
+		fails: "a long mark name is refused",
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a group viewer is counted as a party of its group alone",
@@ -3398,7 +3442,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/world.ts`,
 		find: 'const CHILDREN: ViewShape = { rows: { kind: "lines" }, depth: "here", sort: [] };',
 		replace:
-			'const CHILDREN: ViewShape = { rows: { kind: "kinds", kinds: ["things.plain"] }, depth: "here", sort: [] };',
+			'const CHILDREN: ViewShape = { rows: { kind: "kinds", kinds: ["@earendil-works/p4-things.plain"] }, depth: "here", sort: [] };',
 		tests: [WORKSPACE_OBJECT],
 	},
 	{
@@ -3617,7 +3661,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: a make starts its `making` job only with a `making` hook",
 		file: `${T}/make.ts`,
-		find: 'if (making === undefined) return undefined;\n\t// Both sorts share `things.making`; only an ordinary Thing (no `parent` argument) may acquire secrets before commit.\n\tawait store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);',
+		find: 'if (making === undefined) return undefined;\n\t// Both sorts share `@earendil-works/p4-things.making`; only an ordinary Thing (no `parent` argument) may acquire\n\t// secrets before commit.\n\tawait store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);',
 		replace:
 			'await store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);\n\tif (making === undefined) return undefined;',
 		tests: [`${T}/test/make.test.ts`],
@@ -4720,7 +4764,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a World view is held by those present in its scope",
 		file: `${T}/selection-list.ts`,
-		find: "if (answers[scope] === undefined) return DENIED;",
+		find: "if (answers[id] === undefined) return DENIED;",
 		replace: "",
 		tests: [`${T}/test/selection-list.test.ts`],
 	},
@@ -5014,7 +5058,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
-		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `things.making` job",
+		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `@earendil-works/p4-things.making` job",
 		file: `${T}/make.ts`,
 		find: "const answer = await prepare(store, part, { thing: made.thing, workspace, input, by }, ctx);",
 		replace:
@@ -5145,6 +5189,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...OWNERS,
 	...GUESTS_ROWS,
 	...SERVER_SELECTIONS,
+	...NAMES_1539,
 ];
 
 await mutate(MUTATIONS);

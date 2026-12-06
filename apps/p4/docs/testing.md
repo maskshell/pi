@@ -91,9 +91,9 @@ plugin makes its ids where they come in (the page's address, a command's text), 
    the agent, an outsider, and a grant changed while held.
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.
 6. **Query plans.** Every named query has a plan test ("A kind's tests").
-7. **Counted work.** Pin `count("chord.query.runs")` per common action: a shared live query runs once however many
-   hold it, nothing runs for what did not change. The World's counters (`things.world.*`) show a cost that grows with
-   the tree, not the change.
+7. **Counted work.** Pin `count("chord.query.runs")` per common action: a shared live query runs once however many hold
+   it, nothing runs for what did not change. The World's counters (`@earendil-works/p4-things.world-*`) show a cost that
+   grows with the tree, not the change.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
 9. **Serial and loaded.** The suite passes with `--test-concurrency=1` (the daily run) and with four `npm test` at
@@ -136,9 +136,9 @@ afterEach(() => n.close());
 - **The harness part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
-  until the member is gone, then call (`plugins/notes/test/worker.test.ts:146-158`). A prompt section: call its
+  until the member is gone, then call (`plugins/notes/test/worker.test.ts:147-159`). A prompt section: call its
   `render` ([harness.md](harness.md)). In a real conversation with code mode: `giving`, then `extensionOf`
-  (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:650-722`;
+  (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:652-723`;
   its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
   the runtime (the part called again as the holding changes, a reload, a restart) with stand-in `HeldThing`s only,
   so a section that reads a reference's values can't render there.
@@ -185,7 +185,7 @@ afterEach(() => n.close());
 - **The first wave:** open the workspace's
   `/settings` (on a phone, click `[data-things-section-toggle="what"]`), `gateFrames(page, "")` to hold back every
   frame, click the row (`[data-things-open="<id>"]`), then `eventually(() => heldFrames(page), …)` until it holds
-  `things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
+  `@earendil-works/p4-things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-root="<id>"]` (also
@@ -196,7 +196,7 @@ afterEach(() => n.close());
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts:45-48`). A built-in: copy it into one root with every built-in it imports
+  `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports
   by path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
   `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
   (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
@@ -235,9 +235,9 @@ await browser.click("[data-tab-close]");
 ## Reference code
 
 - A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across
-  a reload), `:489-519` (counted work), `:521-531` (GC); the harness part `plugins/notes/test/worker.test.ts:28-120`;
+  a reload), `:489-519` (counted work), `:521-531` (GC); the harness part `plugins/notes/test/worker.test.ts:29-121`;
   end to end with an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
-- A facet alone: `plugins/runner/test/worker.test.ts:49-75` (`testPlugin`, mocked timers).
+- A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
   `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
   (visibility by hit test).
@@ -252,7 +252,7 @@ await browser.click("[data-tab-close]");
 - `readyTimeout` on holds (`plugins/things/test/kind-server.ts:110`, `plugins/things/test/world.ts:129`,
   `test/topology.ts:47`, `plugins/things/test/make.test.ts:138`, and per-test ones in sessions, backup, coding,
   environments, control): deadlines.
-- `plugins/admin/test/admin-page.ts:132-135` (`press`): `element.click()` after a presence check, no real input.
+- `plugins/admin/test/admin-page.ts:148-151` (`press`): `element.click()` after a presence check, no real input.
 - `plugins/notes/test/notes-view.test.ts:26-83`: the page API stubbed in a `vm`; a stand-in, not the page.
 - `plugins/coding/test/server.test.ts:28-40`: asserts on the things store's SQLite tables, not its API.
 - `plugins/transcript/test/transcript-view.test.ts:140-198`: one world shared by about 40 cases in `before`.

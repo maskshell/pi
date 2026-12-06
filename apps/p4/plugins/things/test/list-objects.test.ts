@@ -35,6 +35,7 @@ import { hereOf, peopleList, peopleOf } from "../list-rows.ts";
 import { type ThingListRow, ThingRowOrder } from "../lists.ts";
 import { NOT_ASKED } from "../locate.ts";
 import { locatedOf } from "../located.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
 import { Board, FIXED_FACET, TestCrew, TestRoom } from "./kinds.ts";
@@ -67,7 +68,10 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
@@ -628,7 +632,7 @@ describe("the owners' rows", () => {
 			return pair;
 		};
 		const snaps = [await both()];
-		const asked = count("things.world.lists");
+		const asked = count(thingsPlugin.id("world-lists"));
 		await write((tx) => tx.update(tables.persons, { person: ids.person("olga") }, { owner: 1 }));
 		snaps.push(await both());
 		await write((tx) => tx.delete(tables.persons, { person: ids.person("olga") }));
@@ -661,7 +665,7 @@ describe("the owners' rows", () => {
 			"each list patched to the owners a fresh World lists",
 		);
 		// Ada's lists are patched, never asked whole: the persons changed are no asker's and decide no access there.
-		assert.equal(count("things.world.lists") - asked, 0);
+		assert.equal(count(thingsPlugin.id("world-lists")) - asked, 0);
 	});
 });
 
@@ -696,12 +700,12 @@ describe("a computed list's upkeep", () => {
 		const other = await plain(pi, "Other");
 		const ann = await person("Ann", team);
 		await holding(ann.principal, ThingsList, { workspace: team, kind: NO_KIND, from: "" }, async (held) => {
-			const before = w.count("things.world.lists");
+			const before = w.count(thingsPlugin.id("world-lists"));
 			await board(other, "elsewhere");
-			const unrelated = w.count("things.world.lists") - before;
+			const unrelated = w.count(thingsPlugin.id("world-lists")) - before;
 			await board(team, "here");
 			await until(held.ref.list, (list) => list.rows.length === 1, within("the board", context));
-			assert.deepEqual([unrelated, w.count("things.world.lists") - before], [0, 1]);
+			assert.deepEqual([unrelated, w.count(thingsPlugin.id("world-lists")) - before], [0, 1]);
 		});
 	});
 
@@ -722,11 +726,11 @@ describe("a computed list's upkeep", () => {
 					if (others.has(key.thing)) read++;
 					return get(key);
 				});
-				const lists = w.count("things.world.lists");
+				const lists = w.count(thingsPlugin.id("world-lists"));
 				await store.rename({ thing: boards[0]!, name: "zz" }, context);
 				assert.equal(names(held.rows()).at(-1), "zz");
 				// Astra, round 5: the source was computed whole, reading the 31 other boards.
-				assert.deepEqual([read, w.count("things.world.lists") - lists], [0, 0]);
+				assert.deepEqual([read, w.count(thingsPlugin.id("world-lists")) - lists], [0, 0]);
 			},
 		);
 	});
@@ -806,9 +810,9 @@ describe("a computed source's routes", () => {
 			if (others.has(key.thing)) read++;
 			return get(key);
 		});
-		const patches = w.count("things.world.patches");
+		const patches = w.count(thingsPlugin.id("world-patches"));
 		await store.rename({ thing: boards[0]!, name: "After" }, context);
-		assert.deepEqual([w.count("things.world.patches") - patches, read, told], [1, 0, [boards[0]]]);
+		assert.deepEqual([w.count(thingsPlugin.id("world-patches")) - patches, read, told], [1, 0, [boards[0]]]);
 		for (const attached of held) attached?.detach();
 	});
 
@@ -842,15 +846,15 @@ describe("a computed source's routes", () => {
 		})();
 		await observer.attach();
 		await store.rename({ thing: lab, name: "First" }, context);
-		const patches = w.count("things.world.patches");
+		const patches = w.count(thingsPlugin.id("world-patches"));
 		await store.rename({ thing: lab, name: "Second" }, context);
-		assert.deepEqual([calls, w.count("things.world.patches") - patches], [1, 0]);
+		assert.deepEqual([calls, w.count(thingsPlugin.id("world-patches")) - patches], [1, 0]);
 		// Let go of inside a whole computation's call (a put-in at the workspace asks it whole): the same.
 		await observer.attach();
 		await store.putParty({ workspace: team, party: (await person("Bob")).party, source: BY }, context);
-		const asked = w.count("things.world.patches");
+		const asked = w.count(thingsPlugin.id("world-patches"));
 		await store.rename({ thing: lab, name: "Third" }, context);
-		assert.deepEqual([calls, w.count("things.world.patches") - asked], [2, 0]);
+		assert.deepEqual([calls, w.count(thingsPlugin.id("world-patches")) - asked], [2, 0]);
 		kept?.detach();
 	});
 });
@@ -926,9 +930,9 @@ describe("an agent's label (the hidden-names rule), re-rowed on presence", () =>
 				if (sessions.has(workspace)) asked++;
 				return presentAt(workspace, who);
 			});
-			const patches = w.count("things.world.patches");
+			const patches = w.count(thingsPlugin.id("world-patches"));
 			await board(lab, "note");
-			assert.deepEqual([asked, w.count("things.world.patches") - patches], [0, 0]);
+			assert.deepEqual([asked, w.count(thingsPlugin.id("world-patches")) - patches], [0, 0]);
 		});
 	});
 
@@ -1036,7 +1040,13 @@ describe("a fixed thing's rows", () => {
 			context,
 		);
 		const below = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), name: "Below", workspace: crew, input: {}, by: anna.caller },
+			{
+				kind: ids.kind("@earendil-works/p4-things.plain"),
+				name: "Below",
+				workspace: crew,
+				input: {},
+				by: anna.caller,
+			},
 			context,
 		);
 		await board(crew, "Movable");

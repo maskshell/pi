@@ -47,6 +47,7 @@ import {
 import { compareNames, matchesWords } from "../fold.ts";
 import type { AgentsAfter } from "../lists.ts";
 import { ACTIVITY_ORDER, inviteGroupRows, NAME_ORDER, type PickCursor } from "../picker.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { isNamedParty, seesPeople } from "../rules.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
@@ -72,7 +73,10 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 /** A person put into each of `workspaces`: their principal, party and caller. */
 async function person(name: string, ...workspaces: WorkspaceId[]) {
@@ -428,10 +432,11 @@ describe("the agents' picker", () => {
 		const ann = await person("Ann", team);
 		await give(team, ann.party, ["managePeople"]);
 		for (let i = 0; i < 120; i++) await session(i % 2 === 0 ? team : other, `S${i}`, i);
-		const reads = () => w.count("things.picker.reads");
+		const reads = () => w.count(thingsPlugin.id("picker-reads"));
 		const before = reads();
 		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
-			// A page read now among the 120 newest first, every other one offered: about 100 lines read, a cursor to go on.
+			// A page read now among the 120 newest first, every other one offered: about 100 lines read, a cursor to go
+			// on.
 			assert.deepEqual([held.rows().length, held.moreAfter()], [50, true]);
 			assert.ok(reads() - before <= 101, `${reads() - before}`);
 			const searched = reads();
@@ -478,13 +483,16 @@ describe("what a people offer costs", () => {
 				const at = await plain(team, `S${made}`);
 				await store.putParty({ workspace: at, party: ann.party, source: BY }, context);
 			}
-			const [reads, computes] = [w.count("things.picker.reads"), w.count("things.world.computes")];
+			const [reads, computes] = [
+				w.count(thingsPlugin.id("picker-reads")),
+				w.count(thingsPlugin.id("world-computes")),
+			];
 			await picking(ann.principal, { workspace: team }, async (held) => {
 				assert.equal(held.rows().length, 9);
 			});
 			samples.push({
-				reads: w.count("things.picker.reads") - reads,
-				computes: w.count("things.world.computes") - computes,
+				reads: w.count(thingsPlugin.id("picker-reads")) - reads,
+				computes: w.count(thingsPlugin.id("world-computes")) - computes,
 			});
 		}
 		// A party present at the caller's topmost place is offered there: none of its put-ins is read (the owner, put
@@ -608,8 +616,8 @@ describe("the picker's offer against a fresh one", () => {
 });
 
 /**
- * What `caller` is offered now, computed fresh over the World's caches and rules (the oracle): an owner every person and
- * group; anyone else the named parties present, not hidden, in each workspace where they see people.
+ * What `caller` is offered now, computed fresh over the World's caches and rules (the oracle): an owner every person
+ * and group; anyone else the named parties present, not hidden, in each workspace where they see people.
  */
 function offeredTo(caller: Caller): ReadonlySet<PartyKey> {
 	const { rules, c } = engine;
@@ -819,7 +827,7 @@ describe("what asks a whole picker again", () => {
 		))!;
 		assert.equal(held.value.length, 51);
 		for (const workspace of ["b", "a"]) {
-			const before = count("things.picker.reads");
+			const before = count(thingsPlugin.id("picker-reads"));
 			await write((tx) =>
 				tx.put(tables.switches, {
 					workspace: ids.workspace(workspace),
@@ -828,7 +836,7 @@ describe("what asks a whole picker again", () => {
 					shown: false,
 				}),
 			);
-			assert.equal(count("things.picker.reads") - before, 0, workspace);
+			assert.equal(count(thingsPlugin.id("picker-reads")) - before, 0, workspace);
 		}
 		held.detach();
 	});
