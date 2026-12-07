@@ -674,7 +674,7 @@ apps"](target-api.md#views-and-apps).
 
 What an app shows on every screen (a sidebar, a phone's drawer) is held by the app's frame, at its root, for the app's
 whole life, and passed down by context: a drawer reopened, or a navigation inside the app, sends nothing. The example
-is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/coding/coding-app.tsx:36-81`.
+is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/coding/coding-app.tsx:37-110`.
 
 - Expansion state lives in the frame too; no cache of your own (the frame's holds are the page's, `useHeld`).
 - A paged list without `screen` belongs to the history entry: right for a view's own list, wrong for an app's chrome.
@@ -682,22 +682,52 @@ is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/cod
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("An app holds what its persistent chrome
 shows").
 
-### I want another transcript, or a header item, in the coding app
+### I want a header item or a side pane in a session
 
-The coding app reads which transcript and composer a coding session uses, and the items its header adds, from its own
-registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web facet:
-`self.contribute(CodingSessionParts, [{ slot: "header", part: teamPlugin.id("chip"), Item: SessionChip }])` (`rc-team/web.tsx`,
-`rc-team/session-chip.tsx`).
+What any plugin adds to a session view is `SessionParts` (`/v1/web`): header items, and side entries with their own
+piece of the address. The coding app's session frame shows them; the session's own view shows none of them yet.
+Contribute from your web facet (`rc-team/web.tsx`, `rc-team/session-chip.tsx` for a header item):
 
+```tsx
+self.contribute(SessionParts, [
+	{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }, // gets { session }
+	sidePart({ part: filesPlugin.id("pane"), title: messages.message("files"), Icon: FolderIcon,
+		component: FilesPane, route: filesRoute }), // FilesPane gets { session, route: ViewRoute<FilesRoute> }
+]);
+```
 
-- `transcript` and `composer` take the first entry in plugin order, else the transcript plugin's; `header` takes every
-  entry in plugin order, after the gear.
+- `header` items show after the gear, every plugin's, in plugin order. `side` entries show in the side pane, one as a
+  pane, several as tabs in plugin order, opened from their toggle in the header.
+- `part` is a name of yours (`<plugin>Plugin.id(short)`): the address carries a side entry's, `~side/<part>/<piece…>`.
+- A side entry's piece is its own: declare its `RouteShape` (as a view's), read `route.value`, move with `route.go`
+  (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone the pane is a sheet and
+  every move inside it is a replace: don't rely on Back inside the pane.
+- `sidePart` keeps your component and your route shape of one route type, and parses the piece itself: a component
+  that reads `route.value` needs the shape (without one, `route.value` is `undefined`).
+- To open the pane from inside the session (a tool card's "open beside"): `useSessionSide()?.open(part, piece)`. It
+  is `undefined` where a session shows without a side pane (its own view, a Super Admin tab): offer nothing there.
+
+See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
+("The session frame", "The side pane").
+
+### I want another transcript or composer for every session
+
+The transcript and the composer are the tokens `Transcript` and `SessionComposer`. Replace one everywhere (the coding
+app, the session's own view, Super Admin's tabs) from your web facet:
+
+```tsx
+self.contribute(Components, [componentOf(Transcript, TerseTranscript, { replaces: true })]);
+```
+
+- `replaces` wins over the transcript plugin's own whatever your plugin's place in plugin order; a second plugin
+  replacing it too is reported, the first kept.
 - A transcript gets `TranscriptProps` with `onShown`: call it with the newest answer's time shown, and the frame marks
   the session read.
+- A preference of your own: contribute a watchable that holds the entry only while it is on.
 - What renders inside any transcript is `toolCard` and `entryRenderer` ([a card for a
   tool](#i-want-a-card-for-my-tool)).
 
-See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The session frame").
+See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is a component").
 
 ### I want a settings screen per level in my app
 
@@ -1555,7 +1585,8 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 A session is a workspace of kind `SessionWorkspace` (`p4.sessions.session`, a leaf); server code makes
 one like any workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`).
 Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`),
-one conversation of the session on its worker: `submit({ text, requestId })` (Send), `abort()` (Stop). The first hold
+one conversation of the session on its worker: `submit({ parts, requestId })` (Send: words, and mentions as
+`{ kind: "mention", type, subject, label }`), `abort()` (Stop). The first hold
 starts the worker.
 
 ```ts
@@ -1606,7 +1637,7 @@ describe("a session", () => {
     const answer = await as(ann, async (ctx) => {
       const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
       // A random id per input: a retry with the same id is taken once.
-      await withTicks(feed, "send")!.submit({ text: "Hi!", requestId: randomUUID() }, ctx);
+      await withTicks(feed, "send")!.submit({ parts: ["Hi!"], requestId: randomUUID() }, ctx);
       const read = withTicks(feed, "read")!;
       // The feed's `view` and entries are Durable's shapes, sent as `unknown()` (no schema): typed here as Durable's.
       await until(read.view, (view) => answered(view as ConversationView | null), within("the answer", ctx));
@@ -1788,7 +1819,7 @@ See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
 `thingHarness(self, Kind, (things, session) => part)` gives the session's agent tools for the things of the kind it
 holds, called again whenever that list or a grant changes, also with none. Tools are behind code mode: each declares
-`structuredOutputSchema` and returns `structuredOutput`; the model finds them with `searchTools` and calls them from
+`structuredOutputSchema` and returns `structuredOutput`; the model looks them up with `api()` and calls them from
 scripts.
 
 ```ts
@@ -1820,17 +1851,17 @@ import { forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
 import { defineTool } from "@earendil-works/p4/v1/worker";
 import { TallyId } from "./contract.ts";
 
-/** tally_add: counts a tally up. */
+/** tally__add: counts a tally up. */
 function tallyAdd(things: readonly Tally[]) {
   return defineTool({
-    name: "tally_add",
-    description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally_list). Answers `{ count }`.",
+    name: "tally__add",
+    description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally__list). Answers `{ count }`.",
     parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
     structuredOutputSchema: obj({ count: int() }),
     execute: async ({ tally, by }, _api, context) => {
       const held = things.find(({ thing }) => thing === tally);
       if (held === undefined) {
-        throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally_list)`);
+        throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally__list)`);
       }
       const write = withTicks(held.ref, "write"); // Count as it is now, not as offered
       if (write === undefined) throw forbidden(`tally: you may not count ${tally}`);
@@ -1843,7 +1874,7 @@ function tallyAdd(things: readonly Tally[]) {
 
 - With nothing held the tally gives `{}`: no tools and no namespace. The notes plugin keeps its namespace listed with
   nothing held; either is right ([`harness.md`](harness.md) "Rules").
-- Names: [`names.md`](names.md) (`<noun>_<verb>`); ids from `_list`, offering by `granted` and checking at the call:
+- Names: [`names.md`](names.md) (`<noun>__<verb>`); ids from `__list`, offering by `granted` and checking at the call:
   [`harness.md`](harness.md) "Tools".
 - Refuse with `invalid("args", …)` (a wrong id, naming the list tool) or `forbidden(…)`; English, never a message.
 
@@ -1854,8 +1885,8 @@ Test it: [an agent tool](#i-want-to-test-an-agent-tool). See: target
 
 A part's `prompt` is one or more sections (`{ key, render }`), rendered before each request with live state. A
 section that reads the held things is made in the part call with them; one that doesn't is made once
-([`harness.md`](harness.md) "Rules"). A contribution tick (instructions' Use) is an ordinary tick whose holders' text
-the part renders.
+([`harness.md`](harness.md) "Rules"). A contribution tick (instructions' Read, held by an agent) is an ordinary tick
+whose holders' text the part renders.
 
 ```ts
 // rc-tally/worker.ts
@@ -1899,11 +1930,11 @@ export const BigCount = defineSignal({
   schema: obj({ allow: bool() }),
 });
 
-/** The gate, made once: a `tally_add` of more than 100 waits for a yes, asked again on every wake. */
+/** The gate, made once: a `tally__add` of more than 100 waits for a yes, asked again on every wake. */
 const BIG_COUNTS = [
   hook(ToolTask, {
     beforeTool: async (call, api, context) => {
-      if (call.name !== "tally_add" || Number(call.arguments.by) <= 100) return undefined;
+      if (call.name !== "tally__add" || Number(call.arguments.by) <= 100) return undefined;
       const key = `${call.arguments.tally}:${call.arguments.by}`; // other arguments, another question
       const answer = await api.readSignal(BigCount, key, context);
       if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } }; // parked
@@ -2148,7 +2179,9 @@ workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `
 widths. The overview ([the workspaces below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places
 `<WhoIsHere workspace />` under its list; the board places `<WhatIsHere>` and `<SettingsButton>`.
 
-- An app may replace one by contributing to `Components` before the things plugin (the first in plugin order wins).
+- A plugin replaces one everywhere by declaring it, wherever its name sorts:
+  `self.contribute(Components, [componentOf(Settings, MySettings, { replaces: true })])`. A second declared
+  replacement of the same token is reported, the first in plugin order kept.
 - `ThingPart` finds the thing's kind where it sits, never from the caller; nothing for a bare row. With `readOnly`
   its Settings part shows the values and offers no write.
 
@@ -2210,7 +2243,7 @@ with `toolCard`, one per tool name; the card's words come from `describe`, the a
 import { toolCard } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
-  toolCard(self, "tally_add", {
+  toolCard(self, "tally__add", {
     describe: (call) => ({
       label: {
         kind: "edit",
@@ -2258,6 +2291,97 @@ import { TallyNote } from "./contract.ts";
 - The renderer gets `session` and `conversation` beside the entry: it renders inside that conversation's transcript.
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another plugin's entry kind". See: target
+[§18](target-api.md#18-reusing-built-ins).
+
+### I want my kind to be mentionable
+
+A person types `@` in a composer and picks one of your things; the agent reads what you say it holds, as the agent.
+Opt in on both hosts with `thingMention`: on the page with the kind's title and icon (its things join "Things here",
+filtered from the things list the page holds already), on the worker with what a mention expands to (without one, the
+model gets the thing's id and kind only).
+
+```tsx
+// rc-tally/web.tsx
+import { BuildIcon, thingMention } from "@earendil-works/p4/v1/web";
+import { TallyKind } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+  // Its things in the composer's "Things here", with the kind's title and icon (the generic source and chip).
+  thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });
+```
+```ts
+// rc-tally/worker.ts
+import { withTicks } from "@earendil-works/p4/v1";
+import { thingMention } from "@earendil-works/p4/v1/worker";
+import { TallyKind } from "./contract.ts";
+
+  // A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
+  thingMention(self, TallyKind, {
+    expand: async (held) => {
+      // Read, as it is now: a tick withdrawn since the mention was checked makes it unavailable (no id, no content).
+      const read = withTicks(held.ref, "read");
+      if (read === undefined) return { kind: "unavailable" };
+      return { kind: "expanded", content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }] };
+    },
+  });
+```
+
+- The plugin wraps what you give in a `<mention n type kind thing label>` block after the said text, at send time: the
+  model reads a snapshot and the id to read it again with your tools.
+- Answer `{ kind: "unavailable" }` when the tick you read with is not on the held reference now: the model gets the
+  label and `available="false"`, no id. Don't throw for it: a thrown error is reported as a bug and the model reads
+  "it could not be read".
+- Stay within `budget` (`expand`'s second argument: at most 50 KB, less when the input mentions several things, 2,000
+  lines, one image) and say what you left out in `cut` ("312 more items; checklist__read gives them"); past it the
+  plugin cuts and says so. Images you give are fitted to the model by the harness.
+- `thingMention` has the session hold your kind's things even when your kind has no harness part. A thing the agent
+  doesn't hold with a tick is never expanded. Don't check the sender: the agent reads as itself.
+- A mention type that is no thing (a file, a person) is `defineMentionType` in your contract with `mentionType` on the
+  page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page").
+
+Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, a thing held or not, the hard
+rule) and `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures). See: target
+[§6](target-api.md#mentions).
+
+### I want a composer button
+
+A button beside Send (`slot: "controls"`: voice) or in the row below the field (`slot: "footer"`: attach) in every
+composer that takes the slot, in plugin order; it gets where the composer writes and can insert at the caret.
+
+```tsx
+// rc-tally/web.tsx
+import { IconButton } from "@earendil-works/elanor-react";
+import { type ComposerButtonProps, composerPart, HowToVoteIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { messages } from "./messages.ts";
+import { tallyPlugin } from "./plugin.ts";
+
+  // A button in the row below the field: it writes a request into the message, where the caret is.
+  composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), Button: CountIt });
+
+/** The composer button: inserts "Count it" and gives the focus back to the text. */
+function CountIt({ insert, focus }: ComposerButtonProps) {
+  const { t } = useMessages(messages);
+  // The composer keeps its focus (and a phone's keyboard) while one of its buttons is pressed.
+  return (
+    <IconButton
+      aria-label={t("countIt")}
+      hierarchy="tertiary"
+      onClick={() => {
+        insert(`${t("countIt")} `);
+        focus();
+      }}
+    >
+      <HowToVoteIcon />
+    </IconButton>
+  );
+}
+```
+
+- On a phone a row shows two buttons and puts the rest in More: keep a button one icon or a short word.
+- `insert` takes text or words and mention chips (`ComposerSegment`); a completion at a typed character is the
+  `suggestions` slot (`{ kind: "text", title, Source }` inserts text, `{ kind: "mentions", types }` mention chips).
+
+Test: `apps/p4/plugins/mentions/test/web.test.ts`, "the composer's parts". See: target
 [§18](target-api.md#18-reusing-built-ins).
 
 ---
@@ -2334,16 +2458,16 @@ import { within } from "../../../../test/until.ts";
 
 const S1 = ids.session("s1");
 
-  it("refuses tally_add once Count is taken back after the offer", async () => {
+  it("refuses tally__add once Count is taken back after the offer", async () => {
     const tally = await k.thingIn(s1, "Laps");
     // Read given on its own: the agents' default is Count alone, so taking it back would leave the agent nothing here
     // (the reference denied), not a reader whose call is refused.
     await k.tick(s1, tally, AGENT, "read", true);
     await k.giving({ session: S1, workspace: s1 }, [tally], async (part, ctx, [held]) => {
       await k.tick(s1, tally, AGENT, "write", false);
-      // The part still offers tally_add; wait until the held reference lost Count, then call it.
+      // The part still offers tally__add; wait until the held reference lost Count, then call it.
       await until(held!.ref.state, () => held!.ref.add === undefined, within("Count taken back", ctx));
-      await refused(runTool(part, "tally_add", { tally, by: 1 }, context));
+      await refused(runTool(part, "tally__add", { tally, by: 1 }, context));
     });
   });
 ```
@@ -2409,7 +2533,7 @@ it("counts a tally from a script, and the prompt shows the new count", async () 
   await h.held(tally, (held) => held.granted.has("write"), context);
   // The model's answers: a script calling the tally's tools, then a plain answer.
   const code =
-    "const [laps] = await tools.tally_list({}); return await tools.tally_add({ tally: laps.tally, by: 2 });";
+    "const [laps] = await tools.tally__list({}); return await tools.tally__add({ tally: laps.tally, by: 2 });";
   h.respond([
     fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
     fauxAssistantMessage([fauxText("Counted.")]),

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
+import promptServer from "../../prompt/server.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import toolsServer from "../../tools/server.ts";
@@ -15,11 +16,13 @@ import { starterCoding } from "./starter-coding.ts";
 const CODING = { name: "p4.coding", facet: codingServer };
 /** The tools plugin: Coding's fixed coding tools are its kind. */
 const TOOLS = { name: "p4.tools", facet: toolsServer };
+/** The prompt plugin: a project's Project rules are its kind. */
+const PROMPT = { name: "p4.prompt", facet: promptServer };
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, CODING]);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, PROMPT, CODING]);
 });
 
 afterEach(() => s.close());

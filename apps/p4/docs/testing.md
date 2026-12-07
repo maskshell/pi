@@ -7,12 +7,20 @@ after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at the ro
 gitignored, and the checks and tests need it. Some tests need `npm run build`. On slayer, suites,
 builds and mutation runs go through `/home/badlogic/rework-notes/heavy.sh test -- <command>`.
 
+Tests of This device and Files need this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`): on your own
+machine `npm run build:daemon` in `packages/env` (cargo); elsewhere, and in the gates, prebuilt only, never cargo:
+`P4_PI_ENV_DAEMONS` set to a directory laid out as pi-env's `bin/` (the gates: the published pi-env's `bin/` at the
+version p4 pins); set, it is the only place looked at. A test that needs one and finds none fails, saying so; no test
+builds one. The gates run the environments and Files suites a second time with `P4_LOCAL_PI_ENV=1`: This device then
+goes wholly through the daemon, the path remote machines take. A test that pins a mode sets the variable around its server's start itself.
+
 | Command (in `apps/p4`) | What |
 | --- | --- |
 | `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
 | `npm test` | the whole suite: the gates and the daily run only |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker node … --test <file>` | a browser test (skipped without them) |
+| `P4_LOCAL_PI_ENV=1 node … --test plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
 
 ## What runs where: the tiers
@@ -32,7 +40,7 @@ in [base.md](base.md). What a test may import:
 | a kind on the server | `kindServer(plugin, Kind, ctx)` (`plugins/things/test/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
 | the things layer | `world(ctx, facets)` (`plugins/things/test/world.ts`) | the things store and the World | built-in |
 | a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
-| the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools) |
+| the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools, prompt) |
 | end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token` | `/v1/testing`; `kindE2E` built-in |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 

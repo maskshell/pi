@@ -1,8 +1,16 @@
-// The tally kind on a session's worker: `tally_list` while the agent holds a tally, `tally_add` while one gives Count,
-// in the code-mode namespace `tally`, a prompt section naming the tallies and their counts, and a gate: a big count
-// waits for a person's yes.
+// The tally kind on a session's worker: `tally__list` while the agent holds a tally, `tally__add` while one gives Count,
+// in the code-mode namespace `tally`, a prompt section naming the tallies and their counts, a gate (a big count waits
+// for a person's yes), and a mentioned tally's expansion: its count and goal, read as the agent.
 import { arr, bool, defineFacet, forbidden, int, invalid, obj, str, withTicks } from "@earendil-works/p4/v1";
-import { defineSignal, defineTool, type HeldThing, hook, ToolTask, thingHarness } from "@earendil-works/p4/v1/worker";
+import {
+	defineSignal,
+	defineTool,
+	type HeldThing,
+	hook,
+	ToolTask,
+	thingHarness,
+	thingMention,
+} from "@earendil-works/p4/v1/worker";
 import { TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -10,6 +18,18 @@ import { tallyPlugin } from "./plugin.ts";
 type Tally = HeldThing<typeof TallyKind>;
 
 export default defineFacet((_host, self) => {
+	// A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
+	thingMention(self, TallyKind, {
+		expand: async (held) => {
+			// Read, as it is now: a tick withdrawn since the mention was checked makes it unavailable (no id, no content).
+			const read = withTicks(held.ref, "read");
+			if (read === undefined) return { kind: "unavailable" };
+			return {
+				kind: "expanded",
+				content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }],
+			};
+		},
+	});
 	thingHarness(self, TallyKind, (things) => {
 		if (things.length === 0) return {};
 		const writable = things.filter((tally) => tally.granted.has("write"));
@@ -26,12 +46,12 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-/** tally_list: the tallies the agent holds, with their counts and whether it may count. */
+/** tally__list: the tallies the agent holds, with their counts and whether it may count. */
 function tallyList(things: readonly Tally[]) {
 	return defineTool({
-		name: "tally_list",
+		name: "tally__list",
 		description:
-			"Lists your tallies: each one's `tally` (its id, what tally_add takes), `name`, `count`, `goal` and whether you may `add`.",
+			"Lists your tallies: each one's `tally` (its id, what tally__add takes), `name`, `count`, `goal` and whether you may `add`.",
 		parameters: obj({}),
 		structuredOutputSchema: arr(obj({ tally: TallyId, name: str(), count: int(), goal: int(), add: bool() })),
 		replay: "safe",
@@ -48,17 +68,17 @@ function tallyList(things: readonly Tally[]) {
 	});
 }
 
-/** tally_add: counts a tally up. */
+/** tally__add: counts a tally up. */
 function tallyAdd(things: readonly Tally[]) {
 	return defineTool({
-		name: "tally_add",
-		description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally_list). Answers `{ count }`.",
+		name: "tally__add",
+		description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally__list). Answers `{ count }`.",
 		parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
 		structuredOutputSchema: obj({ count: int() }),
 		execute: async ({ tally, by }, _api, context) => {
 			const held = things.find(({ thing }) => thing === tally);
 			if (held === undefined) {
-				throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally_list)`);
+				throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally__list)`);
 			}
 			const write = withTicks(held.ref, "write"); // Count as it is now, not as offered
 			if (write === undefined) throw forbidden(`tally: you may not count ${tally}`);
@@ -78,11 +98,11 @@ export const BigCount = defineSignal({
 	schema: obj({ allow: bool() }),
 });
 
-/** The gate, made once: a `tally_add` of more than 100 waits for a yes, asked again on every wake. */
+/** The gate, made once: a `tally__add` of more than 100 waits for a yes, asked again on every wake. */
 const BIG_COUNTS = [
 	hook(ToolTask, {
 		beforeTool: async (call, api, context) => {
-			if (call.name !== "tally_add" || Number(call.arguments.by) <= 100) return undefined;
+			if (call.name !== "tally__add" || Number(call.arguments.by) <= 100) return undefined;
 			const key = `${call.arguments.tally}:${call.arguments.by}`; // other arguments, another question
 			const answer = await api.readSignal(BigCount, key, context);
 			if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } }; // parked

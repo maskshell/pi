@@ -12,7 +12,8 @@ worker   sessions/holding.ts   one reference per given thing, held as the agent 
          <your plugin>/worker.ts thingHarness(self, Kind, part)
 ```
 
-In `plugins/harness/`: `contract.ts` (`ConversationKey`, `MAIN_CONVERSATION`, `Location`, `ModelChoice`),
+In `plugins/harness/`: `contract.ts` (`ConversationKey`, `MAIN_CONVERSATION`, `Location`, `ModelChoice`; an input:
+`inputDraft`, `InputData` with its `SentMention`s, `saidParts`),
 `contract.worker.ts` (the registries `HarnessPlugins`, `HarnessSettings`, `HeldThings`, `SessionSettings`,
 `SessionHarness`), `runtime.ts` (open, ready, resume, submit, end), `agent-parts.ts` and `installs.ts` (calling parts,
 installing them), `settings.ts` (choices into Durable), `codemode.ts`.
@@ -69,13 +70,21 @@ What a part returns (all optional):
 
 `session` (`HarnessSession`) is built once per harness: `session.session`, `session.workspace` (today the same id; don't
 rely on it), `session.things(OtherKind)` (synchronous, as last published), `session.hold(Contract, params, ctx)` (a
-session-scoped object for as long as a `ready` or `effect` context lasts) and `session.location(conversationId, ctx)`.
+session-scoped object for as long as a `ready` or `effect` context lasts), `session.location(conversationId, ctx)` and
+`session.env(location, ctx)` (the environment the installed parts give there, `undefined` where none does). The open
+harness (`SessionHarness`) gives the same `session` and `ready(ctx)`, for work done as the agent outside a part;
+its `session` is `undefined` until a holding was applied (before that nothing of the agent's is known). Its
+`submit(conversation, { text, requestId, author, mentions? }, ctx)` takes the send's one deadline (`READY_MS` from its
+start), waits for one `ready`, then calls `mentions(deadline, ctx)`: the mentions plugin expands a send's mentions
+there, as the agent, by that deadline (target §6, "Mentions"). Each image of the expansions is fitted to the
+conversation's model before the input is stored (Durable's `fitImages` with the model's `imageLimits`, as a tool
+result's); one that can't be fitted is left out with a note after it.
 
 ### Tools
 
-- **Names** follow [names.md](names.md) (`notes_list`, `models_list`). Many actions: one tool with a tagged action
-  (`notes_write`'s `change`), never a flag parameter.
-- **Ids from `_list`.** Every other tool takes the id `_list` answered, so descriptions stay fixed text.
+- **Names** follow [names.md](names.md) (`notes__list`, `models__list`). Many actions: one tool with a tagged action
+  (`notes__write`'s `change`), never a flag parameter.
+- **Ids from `__list`.** Every other tool takes the id `__list` answered, so descriptions stay fixed text.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
   `str()`. A missing `structuredOutput` passes tsc and `giving`, which calls `execute` directly: only a script catches
@@ -95,7 +104,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`), rendered before every request;
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
 content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
-starts with a sender block. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is
+starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
+tells it how to read the `<mention>` blocks after an input's said text. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is
 reserved. The machine part's section reads the request's environment:
 
 ```ts
@@ -138,8 +148,11 @@ run settings (`retry`, `compaction`, ...): each top-level field has one owner, a
 ### Code mode
 
 The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
-providers) and no `tool_search`. Tools behind code mode are deferred: the model finds them with `searchTools`,
-`describeTool`, `describeNamespace` and calls them from scripts (`await tools.notes_list({})`).
+providers) and no `tool_search`. Tools behind code mode are deferred: the `codemode` section lists each namespace in one
+line, the model looks up its tools with `api("notes")` and calls them from scripts (`await tools.notes__list({})`).
+A namespace of a few tools is shown whole, descriptions included; in larger ones and in search results past the top
+two hits (which show a description of up to 600 characters whole) only each description's first sentence shows, so
+write it to stand alone, and word errors so they say the fix (`invalid(...)`).
 
 - Each script runs in its own worker thread with a QuickJS VM capped at 64 MiB (`CODEMODE_HEAP_BYTES`); past it the
   script fails, the worker goes on. No CPU limit beyond the script's `timeout_ms`; Stop ends the thread.
@@ -224,9 +237,9 @@ return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutpu
 
 ```ts
 // wrong: a restart runs it again and the note is added twice
-defineTool({ name: "notes_write", replay: "safe", ... });
+defineTool({ name: "notes__write", replay: "safe", ... });
 // right: reads are "safe"; a write keeps the default and is answered `interrupted`
-defineTool({ name: "notes_write", ... });
+defineTool({ name: "notes__write", ... });
 ```
 
 **Unstable prompt text.**
@@ -300,8 +313,8 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `session.makes`, `session.make`, `notes_create` ([ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419)).
-- `thing_request` in namespace `things` (target §13); `location_move`
+- `session.makes`, `session.make`, `notes__create` ([ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419)).
+- `thing__request` in namespace `things` (target §13); `location__move`
   ([ERNDL-1417 location_move, the agent's tool to move its conversation](https://linear.app/earendil/issue/ERNDL-1417)).
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).

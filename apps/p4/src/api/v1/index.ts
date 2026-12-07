@@ -6,10 +6,11 @@
 // its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md §2):
 // the things layer's shared names and kinds (`Workspace`, the shared types), every built-in kind and interface
 // (`NotesKind`, the environments plugin's `MachineV1`, `ThisDevice` and its picker `Machines`, the secrets plugin's
-// `VaultV1` and `FileVaultKind`, the backup plugin's `BackupKind`, the tools plugin's `CodingToolsKind`) and the
-// control plugin's `ControlPlugins`; later items add theirs. Their files are base files. Those files import this module
-// in turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or `plugin()` (declarations
-// only at its module's top level), never another name this module defines itself.
+// `VaultV1` and `FileVaultKind`, the backup plugin's `BackupKind`, the tools plugin's `CodingToolsKind`, the prompt
+// plugin's `InstructionsKind`) and the control plugin's `ControlPlugins`; later items add theirs. Their files are base
+// files. Those files import this module in turn: what they use of it at their top level is Chord's (a re-export,
+// evaluated first) or `plugin()` (declarations only at its module's top level), never another name this module defines
+// itself.
 
 import type { TableDefinition } from "@earendil-works/chord";
 import {
@@ -498,19 +499,37 @@ export {
 	ConversationKey,
 	conversationId,
 	conversationKey,
+	ExpandedMention,
 	INPUT_ENTRY,
 	InputAuthor,
 	type InputData,
 	inputAuthor,
 	inputDraft,
+	inputMentions,
 	Location,
 	MAIN_CONVERSATION,
 	ModelChoice,
+	PlacedMention,
+	SentMention,
 	saidParts,
 	senderText,
 	THINKING_LEVELS,
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
+// The mentions plugin's shared names (target §6, §18): a mention type's declaration, where mentions are looked for and
+// shown, a mention as the composer holds it and as a send carries it, the session worker's `Mentions` (its `check`),
+// and people and agents, the plugin's own type. After the harness's names: its contract takes `ConversationKey`.
+export {
+	defineMentionType,
+	MENTIONS_MAX,
+	MentionAvailability,
+	MentionPart,
+	Mentions,
+	type MentionType,
+	MentionTypeName,
+	type MentionWhere,
+	PartyMention,
+} from "../../../plugins/mentions/contract.ts";
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
@@ -783,6 +802,7 @@ export {
 	ThisDevice,
 } from "../../../plugins/environments/contract.ts";
 export { type NotebookId, NotesKind } from "../../../plugins/notes/contract.ts";
+export { type InstructionsId, InstructionsKind } from "../../../plugins/prompt/contract.ts";
 // The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary
 // and the model lists.
 export {
@@ -816,7 +836,9 @@ export {
 	ModelChoiceOrNull,
 	ReadAt,
 	RunState,
+	SAID_MAX,
 	Send,
+	SendPart,
 	SessionDefaultsKind,
 	SessionSummary,
 	SessionWorkspace,

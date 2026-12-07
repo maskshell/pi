@@ -35,7 +35,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Source:** notes, the model kind: `plugins/notes/contract.ts:68-105`, `store.ts:36-150`, `server.ts:32-64`, a paged
   list per caller `server.ts:88-109`, a page read now `server.ts:115-143`; tested in `test/server.test.ts`, its plans
   in `plugins/things/test/plans.test.ts:130-132`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
-  with tools and no view: `plugins/tools/`.
+  with tools and no view: `plugins/tools/`. A kind with a Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
 - **Skip:** `testing.md` "UI tests" without a view; `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
 
@@ -68,8 +68,9 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
   tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; `plugins/harness/compose.ts`, `again-when.ts`,
-  `installed-tool.ts` (`harness.md` "Reference code").
+- **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; a prompt section alone: `plugins/prompt/worker.ts`;
+  files read through the request's environment: `plugins/prompt/project-context.ts`; `plugins/harness/compose.ts`,
+  `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
 - **Skip:** `testing.md` "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
@@ -99,7 +100,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### An app
 - **Docs:** core, `page.md`, `apps.md`; about 25k.
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded"; "I want a settings screen per
-  level in my app", "I want a global app (home)" or the coding app's header only when you build that.
+  level in my app", "I want a global app (home)" or "I want a header item or a side pane in a session" only when you
+  build that.
 - **target-api:** §20 up to "Sessions in lists", and "The view"; §21 "Views and apps", "Which app or view draws", "The
   address", "Back, reload, links".
 - **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (anchored),

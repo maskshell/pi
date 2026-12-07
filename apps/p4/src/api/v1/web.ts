@@ -103,7 +103,6 @@ export {
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
 export { AppTiles, TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
-export { type CodingSessionPart, CodingSessionParts } from "../../../plugins/coding/contract.web.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
 export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
 export {
@@ -132,6 +131,26 @@ export {
 	startPaneDrag,
 	useStoredGrid,
 } from "../../../plugins/layout/contract.web.ts";
+// The mentions plugin's page side (target §18): mention types' page registry and its registration, the composer's
+// completions' ranking and late searches, a sent input back as a composer value, and thing kinds opting in.
+export {
+	type ChipProps,
+	type ChipTooltipProps,
+	type Found,
+	MentionChip,
+	type MentionOutcome,
+	type MentionTypeEntry,
+	type MentionTypePage,
+	MentionTypes,
+	mentionType,
+	type OpenAt,
+	type SourceItem,
+	type SourceProps,
+} from "../../../plugins/mentions/contract.web.ts";
+export { useMentionSearch } from "../../../plugins/mentions/mention-search.ts";
+export { byRank, rankLabel } from "../../../plugins/mentions/rank.ts";
+export { sentValue } from "../../../plugins/mentions/sent-value.ts";
+export { type ThingMentionPage, thingMention } from "../../../plugins/mentions/things-web.ts";
 export {
 	ModelPicker,
 	type ModelPickerProps,
@@ -272,8 +291,13 @@ export {
 	type CardArgs,
 	type CardCall,
 	Composer,
+	type ComposerButtonProps,
 	type ComposerHandle,
+	type ComposerPart,
+	ComposerParts,
 	type ComposerProps,
+	type ComposerSegment,
+	composerPart,
 	type EntryRendererEntry,
 	type EntryRendererProps,
 	EntryRenderers,
@@ -286,7 +310,16 @@ export {
 	type SenderLineProps,
 	SessionComposer,
 	type SessionComposerProps,
+	type SessionPart,
+	type SessionPartProps,
+	SessionParts,
+	type SessionSide,
+	SessionSideProvider,
 	type ShownImage,
+	type SidePartProps,
+	sidePart,
+	type TextItem,
+	type TextSourceProps,
 	type ToolCall,
 	type ToolCard,
 	type ToolCardEntry,
@@ -295,6 +328,7 @@ export {
 	Transcript,
 	type TranscriptProps,
 	toolCard,
+	useSessionSide,
 } from "../../../plugins/transcript/contract.web.ts";
 export {
 	type Follow,
@@ -372,18 +406,33 @@ function defineComponent<Props extends object>(name: string): ComponentToken<Pro
 	return token;
 }
 
-/** One component and its implementation, as `Components` takes it (`componentOf` makes one with the types checked). */
-export type ComponentEntry = { readonly token: ComponentToken<never>; readonly component: ComponentType<never> };
+/**
+ * One component and its implementation, as `Components` takes it (`componentOf` makes one with the types checked);
+ * `replaces`: it replaces the token's other implementations, whatever their place in plugin order.
+ */
+export type ComponentEntry = {
+	readonly token: ComponentToken<never>;
+	readonly component: ComponentType<never>;
+	readonly replaces?: true;
+};
 
-/** `component` as the component `token`: the props are the token's. */
-export function componentOf<Props>(token: ComponentToken<Props>, component: ComponentType<Props>): ComponentEntry {
+/**
+ * `component` as the component `token`: the props are the token's. With `{ replaces: true }` it is used in place of the
+ * token's other implementations, whatever their place in plugin order (a second plugin replacing it is reported).
+ */
+export function componentOf<Props>(
+	token: ComponentToken<Props>,
+	component: ComponentType<Props>,
+	options: { readonly replaces?: true } = {},
+): ComponentEntry {
 	// A component's props are its token's by construction; the registry keeps them erased.
-	return { token, component } as unknown as ComponentEntry;
+	const entry = options.replaces === true ? { token, component, replaces: true } : { token, component };
+	return entry as unknown as ComponentEntry;
 }
 
 /**
- * The components every plugin offers: a plugin contributes its list; a name taken twice keeps the first by plugin
- * name.
+ * The components every plugin offers: a plugin contributes its list. Per token, the first implementation contributed
+ * with `replaces` by plugin name wins, else the first plain one; a second of either kind is reported.
  */
 export const Components = defineRegistry<readonly ComponentEntry[], ReadonlyMap<string, TableItem<ComponentEntry>>>(
 	"p4.components",
