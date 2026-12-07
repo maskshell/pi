@@ -6,9 +6,11 @@ Each recipe is a task: how, the code, the rules that bite, a test, and where to 
 kind: a number people and agents count up), `rc-team` (workspace kinds, apps and the page), `rc-gauge` (an interface)
 and `rc-ops` (server code and people driving a real server). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
-They aren't installed: copy one into `apps/p4/plugins/<name>/` (fixing its relative test imports) and rename.
-Every name they declare is their package's, made by their maker in `plugin.ts` (`tallyPlugin`, `teamPlugin`,
-`gaugePlugin`; [target-api.md](target-api.md) §2 "Names"): rename the package and the maker together when you copy one.
+They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
+without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
+declare is their plugin name's (`acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their maker in `plugin.ts`
+(`tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md) §2 "Names"): rename it in `plugin(...)`
+when you copy one.
 
 ---
 
@@ -183,7 +185,7 @@ import { TallyStore } from "./store.ts";
     },
 ```
 
-- Where a person may make one is the workspace's Make tick (`@make:@earendil-works/p4-tally.tally`, `@make:*`),
+- Where a person may make one is the workspace's Make tick (`@make:acme.tally.tally`, `@make:*`),
   capped by `makers`; an agent is offered only kinds that give agents a tick.
 - A kind whose input needs a form gives `thingPage` a `Make` part; without one a required input can't be made on the
   page.
@@ -429,7 +431,7 @@ export const MeterV1 = gaugePlugin.interface("meter", {
   defaultTicks: { everyone: ["read"], agents: ["read"] },
 });
 
-/** A meter's id, whatever its kind: a thing implementing `@earendil-works/p4-gauge.meter`. */
+/** A meter's id, whatever its kind: a thing implementing `acme.gauge.meter`. */
 export type MeterId = IdOf<typeof MeterV1>;
 export const MeterId = str<MeterId>();
 
@@ -518,7 +520,7 @@ A workspace kind is data (`teamPlugin.workspace`), hooks on the server (`workspa
 import { bool, makeTick, NotesKind, obj, opt } from "@earendil-works/p4/v1";
 import { teamPlugin } from "./plugin.ts";
 
-/** A team: a workspace kind with a view of its own, `@earendil-works/p4-team.board`. */
+/** A team: a workspace kind with a view of its own, `acme.team.board`. */
 export const Team = teamPlugin.workspace("team", {
   leaf: false,
   makers: "people",
@@ -688,7 +690,7 @@ registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web fac
 `rc-team/session-chip.tsx`).
 
 
-- `transcript` and `composer` take the first entry by plugin name, else the transcript plugin's; `header` takes every
+- `transcript` and `composer` take the first entry in plugin order, else the transcript plugin's; `header` takes every
   entry in plugin order, after the gear.
 - A transcript gets `TranscriptProps` with `onShown`: call it with the newest answer's time shown, and the frame marks
   the session read.
@@ -931,7 +933,7 @@ See: target [§11](target-api.md#11-ticks-who-may).
 
 ### I want a view of a person or a group
 
-The things plugin's `@earendil-works/p4-things.person` and `@earendil-works/p4-things.group` are the default pages of
+The things plugin's `p4.things.person` and `p4.things.group` are the default pages of
 persons and groups. A plugin adds another view of them with `personView` or `groupView`; the View menu then lists both,
 and a plugin before the things plugin by name comes first.
 
@@ -1289,7 +1291,7 @@ import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
 
 /** The notes plugin's notebook view: its id, named here. */
-const NOTES_VIEW = "@earendil-works/p4-notes.notes" as ViewId;
+const NOTES_VIEW = "p4.notes.notes" as ViewId;
 
 export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   const notebooks = useThings(workspace, { kind: NotesKind });
@@ -1550,7 +1552,7 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 
 ### I want to make a session and send it an input
 
-A session is a workspace of kind `SessionWorkspace` (`@earendil-works/p4-sessions.session`, a leaf); server code makes
+A session is a workspace of kind `SessionWorkspace` (`p4.sessions.session`, a leaf); server code makes
 one like any workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`).
 Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`),
 one conversation of the session on its worker: `submit({ text, requestId })` (Send), `abort()` (Stop). The first hold
@@ -1883,16 +1885,16 @@ installs none. A `beforeTool` hook passes a call (`undefined`), blocks it (`{ bl
 ```
 ```ts
 // rc-tally/worker.ts
-import { bool, obj, pathName } from "@earendil-works/p4/v1";
+import { bool, obj } from "@earendil-works/p4/v1";
 import { defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
 import { tallyPlugin } from "./plugin.ts";
 
 /**
  * A person's answer to a big count: whatever shows the question signals the parked call's task with it. Signal names
- * are every extension's, so the plugin's id, its `/` written `:` (a signal's name holds none).
+ * are every extension's, so the plugin's id.
  */
 export const BigCount = defineSignal({
-  name: pathName(tallyPlugin.id("big-count")),
+  name: tallyPlugin.id("big-count"),
   version: 1,
   schema: obj({ allow: bool() }),
 });
@@ -1941,7 +1943,7 @@ import { TallyRoute } from "./tally-route.ts";
 import { TallySettings } from "./tally-settings.tsx";
 import { TallyView } from "./tally-view.tsx";
 
-  pluginTitle(self, { title: messages.message("plugin"), Icon: BuildIcon });
+  pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
   thingPage(self, TallyKind, {
     title: messages.message("kindTitle"),
     Icon: BuildIcon,
@@ -2064,15 +2066,15 @@ import { Sessions } from "./sessions.tsx";
 - Which view opens when no app draws: the address's `?view=`, Opens with, the workspace kind's own views, the views
   offered on its kind (`kinds`), those on every kind, Settings.
 - `nests: false` keeps a view out of hosts; `area: "page"` takes the whole page.
-- View ids: `<plugin>Plugin.view(name)`, `<package>.<name>` (`VIEW_ID_PATTERN`: Chord's name characters).
+- View ids: `<plugin>Plugin.view(name)`, `<plugin>.<name>` (`VIEW_ID_PATTERN`: a plugin name's characters).
 
 See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#views-and-apps).
 
 ### I want a global app (home)
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's "Use as home for
-everyone" in the app switcher), the first global app by plugin name. A Pi's default is the home plugin's launcher
-(`@earendil-works/p4-home.app`, set at its first start), so a new global app shows there as a tile and in the
+everyone" in the app switcher), the first global app in plugin order. A Pi's default is the home plugin's launcher
+(`p4.home.app`, set at its first start), so a new global app shows there as a tile and in the
 switcher's Apps, and draws home only by `?app=` or when an owner makes it everyone's home. A global app is an `appView`
 without `root`; it also draws anywhere `?app=` names it.
 
@@ -2097,7 +2099,7 @@ export function TeamsHome({ path }: AppProps) {
 
 - At home it gets `{ root: null, path: [], focus: null }`.
 - Link to it with `homePath(piece, app)`: the chrome's Plugins chip links Super Admin's Plugins tab so,
-  `homePath(["plugins"], "@earendil-works/p4-admin.app")`, the app's id as data.
+  `homePath(["plugins"], "p4.admin.app")`, the app's id as data.
 - The global app to read is Super Admin (`plugins/admin`, on `/v1` and `/v1/web` alone).
 
 See: target [§21 "Home"](target-api.md#home).
@@ -2146,7 +2148,7 @@ workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `
 widths. The overview ([the workspaces below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places
 `<WhoIsHere workspace />` under its list; the board places `<WhatIsHere>` and `<SettingsButton>`.
 
-- An app may replace one by contributing to `Components` before the things plugin (the first by plugin name wins).
+- An app may replace one by contributing to `Components` before the things plugin (the first in plugin order wins).
 - `ThingPart` finds the thing's kind where it sits, never from the caller; nothing for a bare row. With `readOnly`
   its Settings part shows the values and offers no write.
 
@@ -2224,7 +2226,7 @@ import { messages } from "./messages.ts";
 
 - `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
-- The first card by plugin name wins a tool name; a second is reported.
+- The first card in plugin order wins a tool name; a second is reported.
 - The transcript draws `Result` and `Detail` only when the call's activity row is open; keep them cheap.
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card
@@ -2251,7 +2253,7 @@ import { TallyNote } from "./contract.ts";
   entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
 ```
 
-- One renderer per entry kind: the first by plugin name wins, a second is reported. A kind with none renders its model
+- One renderer per entry kind: the first in plugin order wins, a second is reported. A kind with none renders its model
   message as a person's message if it carries one, else nothing.
 - The renderer gets `session` and `conversation` beside the entry: it renders inside that conversation's transcript.
 
