@@ -39,14 +39,15 @@ import { Board, HOOKS } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
-import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
+import { VaultMigration } from "../vault-migration.ts";
 
 const testNames = plugin("test");
 
-const SECRETS: PluginFacet<P4Principal> = { name: "p4.secrets", facet: secretsServer };
+const SECRETS: PluginFacet<P4Principal> = { name: "pi.secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 const FIRST = Uint8Array.from({ length: 113 }, (_, index) => (97 * index + 71) & 255);
 const SECOND = Uint8Array.from({ length: 127 }, (_, index) => (59 * index + 19) & 255);
@@ -60,7 +61,7 @@ const ERROR_MESSAGES = {
 
 function runtime(dataDir: string): PluginFacet<P4Principal> {
 	return {
-		name: "p4.server",
+		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
 				compose: () => ({ dataDir, machine: { user: "ann", hostname: "test" } }) as unknown as Runtime,
@@ -76,11 +77,11 @@ function custodian(t: TestContext) {
 	let failure: unknown;
 	let paused: { readonly started: () => void; readonly wait: Promise<void> } | undefined;
 
-	const loadKey = FileVaultCustodian.prototype.loadKey;
+	const loadKey = FileVaults.prototype.loadKey;
 	t.mock.method(
-		FileVaultCustodian.prototype,
+		FileVaults.prototype,
 		"loadKey",
-		async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+		async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 			calls.push(args[0]);
 			const gate = paused;
 			paused = undefined;
@@ -132,21 +133,21 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 		for (const instance of [...opened].reverse()) await instance.close(context);
 		await rm(root, { recursive: true, force: true });
 	});
-	const probe = custodian(t);
 	const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
 	one.release();
+	const probe = custodian(t);
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secrets = await running.host.get(Secrets, {}, context);
 	const thingSecrets = await running.host.get(SecretRecords, {}, context);
 	const values = await running.host.get(EncryptedValueStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	const parent = await things.makeWorkspace(
-		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
+		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
 		context,
 	);
 	const workspace = await things.makeWorkspace(
-		{ kind: ids.kind("p4.things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
+		{ kind: ids.kind("pi.things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);
@@ -206,7 +207,7 @@ function encryptedValueCount(running: World): number {
 	const database = new DatabaseSync(running.path, { readOnly: true });
 	try {
 		const row = database
-			.prepare('SELECT COUNT(*) AS count FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"')
+			.prepare('SELECT COUNT(*) AS count FROM "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values"')
 			.get() as { count: number };
 		return row.count;
 	} finally {
@@ -325,7 +326,7 @@ describe("Secrets operations", () => {
 			/test making failed/,
 		);
 		await eventually(
-			() => running.runs("p4.things.retire"),
+			() => running.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(pendingThing !== undefined);
@@ -373,7 +374,7 @@ describe("Secrets operations", () => {
 			await Promise.allSettled([making]);
 		}
 		await eventually(
-			() => running.runs("p4.things.retire"),
+			() => running.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
@@ -404,7 +405,7 @@ describe("Secrets operations", () => {
 			/no secret Thing/,
 		);
 		await eventually(
-			() => running.runs("p4.things.retire"),
+			() => running.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.equal(encryptedValueCount(running), 0);
@@ -449,7 +450,7 @@ describe("Secrets operations", () => {
 			(page) => page.items.length === 0,
 		);
 		await eventually(
-			() => next.runs("p4.things.retire"),
+			() => next.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(deleted.includes(thing));
@@ -708,20 +709,20 @@ describe("Secrets operations", () => {
 			const database = new DatabaseSync(crashed);
 			try {
 				database.exec(`
-					DELETE FROM "p4.things.store:p4.things.secrets" WHERE committed = 0;
+					DELETE FROM "pi.things.store:pi.things.secrets" WHERE committed = 0;
 					WITH RECURSIVE sequence(n) AS (
 						SELECT 1
 						UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
 					), source AS (
-						SELECT * FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" LIMIT 1
+						SELECT * FROM "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values" LIMIT 1
 					)
-					INSERT INTO "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"
+					INSERT INTO "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values"
 						("$v", token, thing, vault, nonce, ciphertext, tag)
 					SELECT "$v", printf('orphan-%03d', n), thing, vault, nonce, ciphertext, tag
 					FROM source CROSS JOIN sequence;
 				`);
 				const count = database
-					.prepare('SELECT COUNT(*) AS count FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"')
+					.prepare('SELECT COUNT(*) AS count FROM "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values"')
 					.get() as { count: number };
 				assert.equal(count.count, 52);
 			} finally {
@@ -852,25 +853,32 @@ describe("Secrets operations", () => {
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
-	it("refuses missing or malformed custody metadata without consulting the key file", async (t) => {
-		const { running, openAt, probe, secrets, thing, vault } = await setup(t);
+	it("refuses missing or malformed vault selection metadata without consulting the key file", async (t) => {
+		const { running, openAt, probe, secrets, values, thing, vault } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		for (const [active, code] of [
-			[null, "key-missing"],
-			[{ vault, fingerprint: "" }, "access-denied"],
-			[{ vault, fingerprint: "x".repeat(64) }, "access-denied"],
+		const { primaryVault } = await values.vaultSelection({}, context);
+		assert.ok(primaryVault);
+		const target = { vault: ids.thing("destination"), fingerprint: null };
+		for (const [selection, code] of [
+			[{ primaryVault: null, activeMigration: null }, "key-missing"],
+			[{ primaryVault: { vault, fingerprint: "" }, activeMigration: null }, "access-denied"],
+			[{ primaryVault: { vault, fingerprint: "x".repeat(64) }, activeMigration: null }, "access-denied"],
+			[{ primaryVault: null, activeMigration: { target } }, "access-denied"],
+			[{ primaryVault, activeMigration: { source: target } }, "access-denied"],
+			[{ primaryVault, activeMigration: { target, source: primaryVault } }, "access-denied"],
+			[{ primaryVault, activeMigration: { target: { vault, fingerprint: null } } }, "access-denied"],
 		] as const) {
-			const copied = await crashCopy(t, running, "p4-secrets-custody-");
+			const copied = await crashCopy(t, running, "p4-secrets-selection-");
 			{
 				using database = new DatabaseSync(copied);
 				const changed = database
 					.prepare(
 						`UPDATE chord_revisions SET content = ? WHERE document_id IN (
-						SELECT id FROM chord_documents WHERE owner = 'p4.secrets.encrypted-value-store'
-						AND kind = 'p4.secrets.vault-custody' AND retired_at IS NULL
+						SELECT id FROM chord_documents WHERE owner = 'pi.secrets.encrypted-value-store'
+						AND kind = 'pi.secrets.vault-custody' AND retired_at IS NULL
 					)`,
 					)
-					.run(JSON.stringify({ active }));
+					.run(JSON.stringify(selection));
 				assert.equal(changed.changes, 1);
 			}
 			const next = await openAt(copied);
@@ -879,6 +887,14 @@ describe("Secrets operations", () => {
 			await refused(recovered.get({ thing, token }, context), code);
 			await refused(recovered.replace({ thing, token, value: SECOND }, context), code);
 			await refused(recovered.put({ thing, value: SECOND }, context), code);
+			if (code === "access-denied") {
+				const migration = await next.host.get(VaultMigration, {}, context);
+				const { person } = await (await next.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+				await refused(
+					migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context),
+					code,
+				);
+			}
 			assert.equal(encryptedValueCount(next), 1);
 			assert.equal(pendingSecretCount(next), 0);
 			await recovered.remove({ thing, token }, context);
@@ -896,7 +912,7 @@ describe("Secrets operations", () => {
 		await provisionFileVaultKey(dataDir, abandoned);
 		using database = new DatabaseSync(running.path);
 		const move = database.prepare(
-			'UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET vault = ? WHERE token = ?',
+			'UPDATE "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values" SET vault = ? WHERE token = ?',
 		);
 		move.run(abandoned, token);
 		const before = probe.calls.length;
@@ -1054,7 +1070,7 @@ describe("Secrets operations", () => {
 
 			await things.remove({ workspace, thing }, context);
 			await eventually(
-				() => running.runs("p4.things.retire"),
+				() => running.runs("pi.things.retire"),
 				(count) => count === 0,
 			);
 			assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
@@ -1086,7 +1102,7 @@ describe("Secrets operations", () => {
 
 		await things.remove({ workspace, thing }, context);
 		await eventually(
-			() => running.runs("p4.things.retire"),
+			() => running.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 
@@ -1117,7 +1133,7 @@ describe("Secrets operations", () => {
 
 		await things.remove({ workspace, thing }, context);
 		await eventually(
-			() => running.runs("p4.things.retire"),
+			() => running.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 
@@ -1149,7 +1165,7 @@ describe("Secrets operations", () => {
 		);
 		await running.reload(SECRETS.name, context, secretsServer);
 		await eventually(
-			() => running.runs("p4.things.retire"),
+			() => running.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 
@@ -1176,7 +1192,7 @@ describe("Secrets operations", () => {
 			async () => ({
 				deleted: HOOKS.includes(`deleted ${thing}`),
 				rows: (await things.secrets.ofThing.page({ thing }, 1, context)).items.length,
-				runs: running.runs("p4.things.retire"),
+				runs: running.runs("pi.things.retire"),
 			}),
 			(state) => state.deleted && state.rows === 1 && state.runs > 0,
 		);
@@ -1185,7 +1201,7 @@ describe("Secrets operations", () => {
 		await running.stop(context);
 		const next = await reopen();
 		await eventually(
-			() => next.runs("p4.things.retire"),
+			() => next.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		const nextThings = await next.host.get(ThingsStore, {}, context);

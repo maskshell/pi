@@ -2,7 +2,11 @@
 // people only, Pi's data folder refused and left out (in any spelling), a download's address signed in as the caller, a
 // start without a location, a folder's order and pages, what reads as text, a download ended when Use goes, a tool
 // card's path placed in the session's location, and the upload's rules (ended when Use goes, its temp file removed,
-// its name checked, a replace asked first), and the pickers' (ERNDL-1438). Its pane and picker cases need
+// its name checked, a replace asked first), the pickers' (ERNDL-1438), and the `file` mention type's (ERNDL-710: the
+// search's bounds, cancellation and pruned data folder, an expansion's machine rule, links and image bytes, the
+// subject's addressable path, the one location read, the chip's side pane and its absence, one search per settled
+// query; the `@` path completion's: a step's data folder, bound and order, what a path query is, its labels, "Mention
+// this folder" first, a folder picked going on inside it). Its pane and picker cases need
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
@@ -16,6 +20,14 @@ const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
 const PICKER = [`${F}/test/picker.test.ts`];
+const SEARCH = [`${F}/test/search.test.ts`];
+const EXPANSION = [`${F}/test/file-expansion.test.ts`];
+const MENTION = [`${F}/test/file-mention.test.ts`];
+const MENTION_PAGE = [`${F}/test/file-mention-web.test.ts`];
+const OPEN = [`${F}/test/file-open.test.ts`];
+const COMPLETE = [`${F}/test/complete.test.ts`];
+const PATHS = [`${F}/test/path-completion.test.ts`];
+const SOURCE = [`${F}/test/file-source.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -283,6 +295,262 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "(target) => {",
 		tests: PICKER,
 		fails: "a late answer picks nothing",
+	},
+	{
+		rule: "ERNDL-710: a search asks the machine's listFiles within the bounds",
+		file: `${F}/search.ts`,
+		find: "maxEntries: SEARCH_BOUNDS.entries,",
+		replace: "maxEntries: 1_000_000,",
+		tests: SEARCH,
+		fails: "asked within the bounds",
+	},
+	{
+		rule: "ERNDL-710: the walk counts every entry it reads, skipped ones too",
+		file: `${F}/search.ts`,
+		find: "read += batch.value.entries.length;",
+		replace: "",
+		tests: SEARCH,
+		fails: "entries read, at most",
+	},
+	{
+		rule: "ERNDL-710: the walk stops at the caller's cancellation",
+		file: `${F}/search.ts`,
+		find: "caller.abortSignal?.throwIfAborted();",
+		replace: "",
+		tests: SEARCH,
+		fails: "the cancellation thrown",
+	},
+	{
+		rule: "ERNDL-710: the walk prunes Pi's data folder",
+		file: `${F}/search.ts`,
+		find: "if (SKIPPED.has(name) || hiddenIn(at, joined(folder, path))) continue;",
+		replace: "if (SKIPPED.has(name)) continue;",
+		tests: SEARCH,
+		fails: "the match found past the data folder",
+	},
+	{
+		rule: "ERNDL-710: a folder holding Pi's data folder is walked, not listed by listFiles",
+		file: `${F}/search.ts`,
+		find: "if (at.env.listFiles !== undefined && !holdsHidden) {",
+		replace: "if (at.env.listFiles !== undefined) {",
+		tests: SEARCH,
+		fails: "listFiles not asked",
+	},
+	{
+		rule: "ERNDL-710: a file mention of another machine than the conversation's is unavailable",
+		file: `${F}/file-expansion.ts`,
+		find: "return tools?.location.machine === subject.machine ? tools : undefined;",
+		replace: "return tools;",
+		tests: EXPANSION,
+		fails: "m2's",
+	},
+	{
+		rule: "ERNDL-710: a file mention's link is resolved on the machine first",
+		file: `${F}/file-expansion.ts`,
+		find: "const real = await env.canonicalPath(path, context);",
+		replace: "const real = { ok: true as const, value: path };",
+		tests: EXPANSION,
+		fails: "the folder's entries",
+	},
+	{
+		rule: "ERNDL-710: a file mention's image is told by its bytes",
+		file: `${F}/file-expansion.ts`,
+		find: "const image = budget.images > 0 && size <= IMAGE_MAX ? imageType(head.value) : undefined;",
+		replace: 'const image = budget.images > 0 && real.endsWith(".png") ? "image/png" : undefined;',
+		tests: EXPANSION,
+		fails: "the extensionless PNG read as an image",
+	},
+	{
+		rule: "ERNDL-710: a file mention's path has no dot names",
+		file: `${F}/file-mention.ts`,
+		find: "(?!\\\\.\\\\.?(?:/|$))",
+		replace: "",
+		tests: OPEN,
+		fails: "path /a/../b refused",
+	},
+	{
+		rule: "ERNDL-710: a file mention reads through the environment of the location read",
+		file: "plugins/harness/runtime.ts",
+		find: "env: (location, context) => opened.value.parts.env(location, context),",
+		replace: "env: async () => undefined,",
+		tests: MENTION,
+		fails: "read through the tools' environment",
+	},
+	{
+		rule: "ERNDL-710: a mention's location is read once, its environment asked for that place",
+		file: "plugins/mentions/expansion.ts",
+		find: "const env = await open.env(location, context);",
+		replace: "const env = await open.env((await open.location(conversation, context)) ?? location, context);",
+		tests: ["plugins/mentions/test/worker.test.ts"],
+		fails: "the location read once",
+	},
+	{
+		rule: "ERNDL-710: a sent chip opens its side pane entry",
+		file: "plugins/transcript/mention-chip.tsx",
+		find: ": side?.open(at.part, at.piece)",
+		replace: ": undefined",
+		tests: MENTION_PAGE,
+		fails: "location.pathname",
+	},
+	{
+		rule: "ERNDL-710: a side chip is no button where the session has no side pane",
+		file: "plugins/transcript/mention-chip.tsx",
+		find: 'at.kind === "side" && side === undefined',
+		replace: "false",
+		tests: MENTION_PAGE,
+		fails: "the chip opens nothing where there is no side pane",
+	},
+	{
+		rule: "ERNDL-710: a burst of typing runs one search per settled query",
+		file: "plugins/mentions/mention-search.ts",
+		find: "}, PAUSE_MS);",
+		replace: "}, 0);",
+		tests: MENTION_PAGE,
+		fails: "one search for the settled query",
+	},
+	{
+		rule: "ERNDL-710: a completion step leaves out Pi's data folder",
+		file: `${F}/complete.ts`,
+		find: "if (hiddenIn(at, path)) continue;",
+		replace: "",
+		tests: COMPLETE,
+		fails: "the data folder left out",
+	},
+	{
+		rule: "ERNDL-710: a completion step counts what it reads towards its bound",
+		file: `${F}/complete.ts`,
+		find: "read += entries.length;",
+		replace: "",
+		tests: COMPLETE,
+		fails: "entries read, at most",
+	},
+	{
+		rule: "ERNDL-710: a completion step cut by its bound says so",
+		file: `${F}/complete.ts`,
+		find: "return { ranked, partial: entries.length > 0 || !done };",
+		replace: "return { ranked, partial: false };",
+		tests: COMPLETE,
+		fails: "cut at the entry bound",
+	},
+	{
+		rule: "ERNDL-710: a completion step lists folders first",
+		file: `${F}/complete.ts`,
+		find: '(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) ||',
+		replace: "",
+		tests: COMPLETE,
+		fails: "folders first, then by rank",
+	},
+	{
+		rule: "ERNDL-710: a query holding a / is a path",
+		file: `${F}/file-open.ts`,
+		find: ' || query.includes("/")',
+		replace: "",
+		tests: OPEN,
+		fails: "src/ap a path",
+	},
+	{
+		rule: "ERNDL-710: a path in the working folder is said relative",
+		file: `${F}/file-open.ts`,
+		find: "if (working !== undefined && path !== working && inside(working)) return below(working);",
+		replace: "",
+		tests: OPEN,
+		fails: "src/app.ts said relative",
+	},
+	{
+		rule: "ERNDL-710: Mention this folder comes first",
+		file: `${F}/file-source.ts`,
+		find: "score: THIS_FOLDER,",
+		replace: "score: 0,",
+		tests: PATHS,
+		fails: "the folder itself first",
+	},
+	{
+		rule: "ERNDL-710: a folder picked continues the query inside it",
+		file: "plugins/transcript/suggestions.tsx",
+		find: 'if (item.kind === "mention" && item.continueWith !== undefined) {',
+		replace: "if (false) {",
+		tests: PATHS,
+		fails: "@../other/",
+	},
+	{
+		rule: "ERNDL-710: a completion step cut by its deadline says so",
+		file: `${F}/complete.ts`,
+		find: "if (bound.abortSignal?.aborted === true) return { ranked, partial: true };",
+		replace: "if (bound.abortSignal?.aborted === true) return { ranked, partial: false };",
+		tests: COMPLETE,
+		fails: "cut by the deadline",
+	},
+	{
+		rule: "ERNDL-710: a folder of exactly the bound's entries is whole",
+		file: `${F}/complete.ts`,
+		find: "return { ranked, partial: entries.length > 0 || !done };",
+		replace: "return { ranked, partial: true };",
+		tests: COMPLETE,
+		fails: "exactly at the bound: whole",
+	},
+	{
+		rule: "ERNDL-710: a link into Pi's data folder isn't offered in its parent's step",
+		file: `${F}/complete.ts`,
+		find: "if (!real.ok || hiddenIn(at, real.value)) return undefined;",
+		replace: "if (!real.ok) return undefined;",
+		tests: COMPLETE,
+		fails: "no link into the data folder",
+	},
+	{
+		rule: "ERNDL-710: a link to a folder is offered as a folder",
+		file: `${F}/complete.ts`,
+		find: 'return info.value.kind === "directory" ? "directory" : "file";',
+		replace: 'return "file";',
+		tests: COMPLETE,
+		fails: "a link to a folder is a folder",
+	},
+	{
+		rule: "ERNDL-710: a folder named with a space is mentioned, not gone into",
+		file: `${F}/file-source.ts`,
+		find: 'const goesOn = kind === "directory" && !ENDS_MATCH.test(name);',
+		replace: 'const goesOn = kind === "directory";',
+		tests: SOURCE,
+		fails: "a spaced folder mentioned",
+	},
+	{
+		rule: "ERNDL-710: a plain search in a known working folder doesn't wait for home",
+		file: `${F}/file-source.ts`,
+		find: "const under = working ?? (await home.get(context));",
+		replace: "const homeFolder = await home.get(context);\n\t\tconst under = working ?? homeFolder;",
+		tests: SOURCE,
+		fails: "the machine is away",
+	},
+	{
+		rule: "ERNDL-710: a step's refusal other than no such folder fails the search",
+		file: `${F}/file-source.ts`,
+		find: "if (message?.namespace === FILES_MESSAGES && EMPTIES.has(message.key)) return [];",
+		replace: "return [];",
+		tests: SOURCE,
+		fails: "an unreachable machine fails the search",
+	},
+	{
+		rule: "ERNDL-710: a path-shaped query matches only labels that are paths",
+		file: "plugins/mentions/rank.ts",
+		find: 'if (wanted.includes("/") && !own.includes("/")) return 0;',
+		replace: "",
+		tests: ["plugins/mentions/test/rank.test.ts"],
+		fails: "a name is no step of a path",
+	},
+	{
+		rule: "ERNDL-710: a step's group shows more entries",
+		file: "plugins/transcript/suggestions.tsx",
+		find: "const limit = answered.some(({ step }) => step === true) ? limits.step : limits.group;",
+		replace: "const limit = limits.group;",
+		tests: PATHS,
+		fails: "a step's entries shown",
+	},
+	{
+		rule: "ERNDL-710: a failed search says why in the list",
+		file: "plugins/transcript/suggestions.tsx",
+		find: '{done ? (error ?? t("nothingFound")) : t("searching")}',
+		replace: '{done ? t("nothingFound") : t("searching")}',
+		tests: ["plugins/mentions/test/mention-search.test.ts"],
+		fails: "the plans are away",
 	},
 ];
 

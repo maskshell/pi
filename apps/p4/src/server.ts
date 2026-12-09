@@ -63,6 +63,7 @@ import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
+	RadiusAccess,
 	ServerCommands,
 	ServerRuntime,
 	SessionAccess,
@@ -397,9 +398,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// Every page holds the caller's language choice (`LocaleChoice`) on the server: Chord's `startPage` follows it
 			// for the page's language. Without this facet each page load leaves a hold nobody serves (`unbound_long`).
 			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
-			{ name: "p4.page", facet: pageFacet(await pageAssets()) },
-			{ name: "p4.server", facet: serverCoreFacet(runtime) },
-			{ name: "p4.signed-in", facet: SIGNED_IN },
+			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
+			{ name: "pi.server", facet: serverCoreFacet(runtime) },
+			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
@@ -593,8 +594,9 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
 /**
  * The base's facet: it serves `ServerRuntime` (the process values), `WorkerRunners` (the one runner: the first by
  * plugin name, a second one reported as a conflict), `WorkerRunnerWraps` (in plugin order), `LinkOpened` (every hook
- * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once) and
- * `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
+ * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once),
+ * `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict) and
+ * `RadiusAccess` (the first by plugin name, a second reported as a conflict).
  */
 export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 	return defineFacet<P4Principal>((host) => {
@@ -618,6 +620,13 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 			compose: (table, { report }) => {
 				const keyed = keyedEntries(table, (command) => ({ [command.name]: command }), report);
 				return new Map([...keyed].map(([name, { value }]) => [name, value] as const));
+			},
+		});
+		host.serve(RadiusAccess, {
+			compose: ([first, ...others], { report }) => {
+				for (const other of others)
+					report({ message: "a second Radius access is contributed", plugins: [first!.plugin, other.plugin] });
+				return first?.value;
 			},
 		});
 	});
