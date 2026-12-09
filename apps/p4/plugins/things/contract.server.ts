@@ -85,7 +85,7 @@ import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
 import { StarterThing, type WorkspaceKindInfo } from "./workspace.ts";
-import type { Attachment, ChildrenSource, DescendantsSource, GroupAttachment, ViewSource } from "./world.ts";
+import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
@@ -432,7 +432,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Shows or hides a thing from above in live workspace `workspace` (target §8); `shown` left out removes the switch
 		 * (the default decides). Checked at the write's turn: Hide there for `caller`, then the thing coming down from
-		 * above (`fromAboveOnly`, for any other), never hiding one of an `override` kind (`overrideNotHidden`).
+		 * above (`fromAboveOnly`, for any other). One of an `override` kind hidden hides every one of its kind from above
+		 * there but one shown there by its own switch (target §8).
 		 */
 		setSwitch: method(obj({ workspace: WorkspaceId, item: Item, shown: opt(bool()), caller: opt(Caller) })),
 		/** Sets whether things from above show in live `workspace` by default; Hide there for `caller`. */
@@ -469,6 +470,18 @@ export const ThingsStore = thingsPlugin.local("store", {
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), PersonId),
 		/** Renames a person (`Person.renamePerson`, their own; target §10); refused for none. */
 		renamePerson: method(obj({ person: PersonId, name: str({ min: 1, max: 200 }) })),
+		/**
+		 * Removes person `person` from the Pi (`Person.removePerson`, an owner's; target §10), in one commit: their role
+		 * rows, group memberships, marks and the invite links they made go with their row, and their sign-ins end after
+		 * it; the rows they set for others and what they made stay. With `caller`, an owner removing someone not an owner,
+		 * checked at the write's turn.
+		 */
+		removePerson: method(obj({ person: PersonId, caller: opt(Caller) })),
+		/**
+		 * Ends every sign-in of person `person` after a commit that starts it (`Person.endSignIns`, an owner's), their
+		 * links closed; checked as `removePerson`.
+		 */
+		endSignIns: method(obj({ person: PersonId, caller: opt(Caller) })),
 		/** Makes a global group managed by `managedBy`. */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy }), GroupId),
 		/**
@@ -626,16 +639,30 @@ export const SecretRecords = thingsPlugin.local("secret-records", {
 
 /**
  * The things layer for server code of any plugin (target §2, §4): making a thing (what `makeThing` calls, with names:
- * a local contract takes data, not tokens) and the answer a caller gets for a thing now. Trusted: server code only.
+ * a local contract takes data, not tokens), deleting, renaming and naming one wherever it lives (a plugin's things it
+ * keeps in step with the world outside: the Radius plugin's machines), the machine's owner, and the answer a caller
+ * gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
-	version: 1,
+	// 2: `remove`, `rename`, `nameOf`, `owner`.
+	version: 2,
 	params: {},
 	members: {
 		/** Makes a thing (see `ThingsStore.make`); answers its id. */
 		make: method(MakeArgs, obj({ thing: ThingId })),
 		/** Makes a workspace, with starter `things` (see `ThingsStore.makeWorkspace`); answers its id. */
 		makeWorkspace: method(obj({ ...MAKE_FIELDS, things: opt(arr(StarterThing)) }), obj({ workspace: WorkspaceId })),
+		/**
+		 * Deletes `thing` wherever it lives now (see `ThingsStore.remove`: its kind's `deleted` runs; a fixed one is
+		 * refused); one gone already is left. Safe to repeat.
+		 */
+		remove: method(obj({ thing: ThingId })),
+		/** Renames `thing` wherever it lives; one gone is left. */
+		rename: method(obj({ thing: ThingId, name: str({ min: 1, max: 200 }) })),
+		/** `thing`'s name now; `null` once it is gone. */
+		nameOf: method(obj({ thing: ThingId }), union([str(), nul()])),
+		/** The machine's owner: the person this Pi is (`ThingsStore.machineOwner`). */
+		owner: method(obj({}), PersonId),
 		/**
 		 * The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none.
 		 */
@@ -677,7 +704,7 @@ export const Things = thingsPlugin.local("things", {
 		 * derives at its start, publishing only those that differ (target §14).
 		 */
 		factsOf: method(obj({ rows: arr(ThingOrWorkspaceId) }), arr(WorldFacts)),
-		/** Pi's id: the root workspace, made at the store's first start (where a Pi's sessions get their own folders). */
+		/** Pi's id: the root workspace, made at the store's first start (its id names the Pi). */
 		pi: method(obj({}), WorkspaceId),
 	},
 });
@@ -720,7 +747,7 @@ export const PiWorkspace = thingsPlugin.local("pi-workspace", { version: 1, para
 
 /**
  * The id an object held for `workspace` (`Workspace`, `SelectionList`) is about: itself, or Pi's for `PI_WORKSPACE`
- * (`useWorkspace()`).
+ * (`useWorkspace(PI_WORKSPACE)`).
  */
 export function heldIdOf(workspace: WorkspaceId, self: Pick<AdmitSelf, "get">): Watchable<WorkspaceId> {
 	return workspace === PI_WORKSPACE ? self.get(PiWorkspace, {}).pi : constant(workspace);
@@ -839,16 +866,6 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<ViewHold | undefined>;
 	/**
-	 * Attaches a descendants list (`DescendantsList`) to the workspaces of some kinds below `source`'s workspace its
-	 * person is present in: the World view the World builds for it, its rows the workspaces' cached lines; `undefined`
-	 * once ended.
-	 */
-	descendants(
-		source: DescendantsSource,
-		observer: OrderedValueObserver<Ref>,
-		context: Context,
-	): Promise<ViewHold | undefined>;
-	/**
 	 * Attaches to the workspaces at or below `source`'s `under` where its asker has a role (`RolePlaces`, the World's
 	 * view of them, `role-places.ts`), their rows by key; `undefined` once ended.
 	 */
@@ -875,7 +892,10 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<LineInfo | null> | undefined>;
-	/** Attaches to an archived fold (`ArchivedList`), read from the store, its rows by name; `undefined` once ended. */
+	/**
+	 * Attaches to an archive list (`ArchivedList`), read from the store, the newest archived first; `undefined` once
+	 * ended.
+	 */
 	archived(
 		source: ArchivedSource,
 		observer: FollowObserver<unknown>,

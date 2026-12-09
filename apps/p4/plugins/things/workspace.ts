@@ -93,8 +93,11 @@ const MINUTE = 60_000;
 /** A day, in ms: an invite is valid at most 90 of them (the wire's bound: a link is not a standing door). */
 const DAY = 24 * 60 * MINUTE;
 
-/** A name people give a thing or a workspace: 1 to 200 characters. */
-const Name = str({ min: 1, max: 200 });
+/** The most characters a name people give a thing, a workspace, a person or a group has (the wire's bound). */
+export const NAME_MAX = 200;
+
+/** A name people give a thing or a workspace: 1 to `NAME_MAX` characters. */
+const Name = str({ min: 1, max: NAME_MAX });
 
 /** A make's request over the wire: the kind (a thing kind, or a workspace kind), the name, its input. */
 const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
@@ -112,17 +115,17 @@ export type StarterThing = Static<typeof StarterThing>;
  * A workspace, held by anyone present there (target §8, §11): its info, what the caller may make here, the workspaces
  * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), and every
  * change one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children`
- * toward their presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace()`). Method names differ from tick
- * names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`, `removeWorkspace`,
- * `moveWorkspace` and `moveReport` (a workspace right below); Rename `setName` and `setOpensWith` (the workspace itself),
- * `renameThing` and `setView` (things here); Hide `hideThing` and `setShowsThings`; Share the people calls (`setRole`,
- * `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`; whom to give a role is `PickerList`'s); the
- * internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * toward their presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace(PI_WORKSPACE)`). Method names
+ * differ from tick names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`,
+ * `removeWorkspace`, `moveWorkspace` and `moveReport` (a workspace right below); Rename `setName` and `setOpensWith`
+ * (the workspace itself), `renameThing` and `setView` (things here); Hide `hideThing` and `setShowsThings`; Share the
+ * people calls (`setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`; whom to give a role is
+ * `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
 	version: 1,
-	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace()` without naming Pi's id (a
-	// param can't be optional: Chord's params are required scalars).
+	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
+	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// The workspace the hold names: itself, or Pi's id for `""`, resolved by the admission for the object.
@@ -178,8 +181,9 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		/** Sets the view `thing`, living here, opens with ("Opens with"); `null` clears it. */
 		setView: method(obj({ thing: ThingId, view: union([str<ViewId>({ max: 256 }), nul()]) })),
 		/**
-		 * Hides or shows one thing from above here (and below), never a thing living here; hiding (`shown: false`) a
-		 * thing of an `override` kind is refused (it would bring back the one above); showing one is allowed.
+		 * Hides or shows one thing from above here (and below), never a thing living here; hiding (`shown: false`) one of
+		 * an `override` kind hides every one of its kind from above here, but one shown here by its own switch (none
+		 * falls back to one further up).
 		 */
 		hideThing: method(obj({ thing: ThingId, shown: bool() })),
 		/**

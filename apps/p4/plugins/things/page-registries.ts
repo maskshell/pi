@@ -12,10 +12,12 @@ import type { ComponentType } from "react";
 import { serveApps } from "./apps.ts";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
+import { byKind, MakeElsewhere } from "./make-elsewhere.ts";
 import { messages } from "./messages.ts";
 import { MoveOptions } from "./move-options.ts";
 import { servePageHolds } from "./page-holds.ts";
 import { page } from "./page-messages.ts";
+import { PiSettings, piSettingsOf } from "./pi-settings.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { byPlace, Recommended } from "./recommended.ts";
 import {
@@ -58,13 +60,15 @@ export function servePageRegistries(
 	serveApps(host);
 	servePageHolds(host);
 	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
+	host.serve(MakeElsewhere, { compose: (table) => byKind(table.flatMap(({ value }) => value)) });
+	host.serve(PiSettings, { compose: (table) => piSettingsOf(table.map(({ value }) => value)) });
 	// Places below places: a plain workspace first at Pi and in a plain workspace.
 	self.contribute(Recommended, [
 		{ place: Pi, kinds: [Plain] },
 		{ place: Plain, kinds: [Plain] },
 	]);
 	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), Icon: FolderIcon });
-	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
+	workspacePage(self, Pi, { title: messages.message("root"), Icon: FolderIcon });
 	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon, Make: PlainMake });
 	self.contribute(Translations, [...messages.translations, ...page.translations]);
 }

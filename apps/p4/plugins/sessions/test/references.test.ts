@@ -109,10 +109,7 @@ describe("the two reads", () => {
 	});
 	/** Ids of workspaces holding no session, which only weigh a subtree. */
 	const padding = Array.from({ length: 1000 }, (_, i) => `empty-${i}`);
-	const at = (machine: string) => ({
-		kind: "at" as const,
-		location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") },
-	});
+	const at = (machine: string) => ({ machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") });
 	const model = (provider: string) => ({
 		provider: ids.thing(provider, ModelProviderV1),
 		model: ids.model("m"),
@@ -123,7 +120,13 @@ describe("the two reads", () => {
 	it("answer alike by the thing (few choices name it) and by what the subtree holds (many do)", async () => {
 		const insert = (name: string, session: string, provider: string) =>
 			s.store.insert(
-				{ agentThing: agent(name), session: ids.session(session), model: model(provider), location: at("m1") },
+				{
+					agentThing: agent(name),
+					session: ids.session(session),
+					model: model(provider),
+					location: at("m1"),
+					standIn: "",
+				},
 				context,
 			);
 		await insert("a1", "s1", "p1");

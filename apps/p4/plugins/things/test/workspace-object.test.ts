@@ -320,14 +320,16 @@ describe("removing, hiding, renaming", () => {
 		assert.deepEqual([line?.name, line?.showsThings], ["Team B", false]);
 	});
 
-	// Hiding (things-decisions 228): an override thing from above is never hidden by itself (that would bring back the
-	// one above), but in a quiet place one may be shown again (among the shown ones the nearest applies).
-	it("refuses hiding an override thing from above, and allows showing one", async () => {
+	// Hiding (things-decisions 235, superseding 228's refusal): an override thing from above may be hidden (its kind from
+	// above then applies nowhere here and below), and shown again; in a quiet place one may be shown (the nearest shown
+	// applies).
+	it("hides an override thing from above and shows it again", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
 		const defaults = await board(pi, "Pi's Defaults", Defaults.name);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await refused(ref.hideThing!({ thing: defaults, shown: false }, ctx), "invalid", "overrideNotHidden");
+			await ref.hideThing!({ thing: defaults, shown: false }, ctx);
+			await ref.hideThing!({ thing: defaults, shown: true }, ctx);
 			await ref.setShowsThings!({ shown: false }, ctx);
 			await ref.hideThing!({ thing: defaults, shown: true }, ctx);
 		});
@@ -1095,7 +1097,7 @@ describe("a workspace's children", () => {
 		await expanded(ann.principal, pi, async (held) => assert.equal(held.info().parent, null));
 	});
 
-	it('holds Pi for `""` (`useWorkspace()`), its info Pi\'s real id', async () => {
+	it('holds Pi for `""` (`useWorkspace(PI_WORKSPACE)`), its info Pi\'s real id', async () => {
 		const team = await level(pi, "Team");
 		const ann = await member("Ann", team);
 		await expanded(ann.principal, ids.workspace(""), async (held) => {
@@ -1126,7 +1128,7 @@ describe("a workspace's children", () => {
 		const { detach: children } = (await engine.attachChildren({ workspace: team, viewer }, observer))!;
 		const { detach: onPath } = (await engine.attachOnPath(team, viewer, observer))!;
 		const { detach: line } = (await engine.attachLine(team, observer))!;
-		// The whole lists' sources (things, the share list, the picker), the archived fold's, a Selection's view.
+		// The whole lists' sources (things, the share list, the picker), the archive list's, a Selection's view.
 		const asker = viewer;
 		const lists = await Promise.all([
 			engine.attachList({ list: "things", workspace: team, asker, kind: NO_KIND, from: "" }, observer),
@@ -1164,7 +1166,7 @@ describe("inert ancestors", () => {
 			assert.deepEqual(held.info(), {
 				present: false,
 				workspace: pi,
-				name: "Pi",
+				name: "Root",
 				kind: ids.kind("pi.things.pi"),
 				parent: null,
 				opensWith: null,

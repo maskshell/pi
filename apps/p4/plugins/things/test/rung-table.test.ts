@@ -316,7 +316,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			[
 				["pi.notes.notes", undefined, false],
 				["pi.sessions.agent", undefined, false],
-				["pi.sessions.defaults", "Defaults", true],
+				["pi.sessions.defaults", "Session defaults", true],
 				["pi.environments.this-device", "This device", false],
 				["pi.tools.coding", "Coding tools", true],
 				["pi.backup.backup", "Backup", false],
