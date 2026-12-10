@@ -896,8 +896,9 @@ server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing
 
 ```ts
 // rc-ops/setup.ts
-import { type Context, type NotebookId, NotesKind, type PersonId, Plain, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type Context, type NotebookId, NotesKind, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
+import { Team } from "../rc-team/contract.ts";
 
 /** Makes "Home" below Pi for person `owner`, with the notebook "Groceries"; their ids. */
 export async function setUpHome(
@@ -907,7 +908,7 @@ export async function setUpHome(
 ): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
   const pi = await things.pi({}, ctx);
   const by = { kind: "person", person: owner } as const; // made for them: their maker's row makes them its Admin
-  const { workspace: home } = await makeWorkspace(things, Plain, { workspace: pi, name: "Home", input: {}, by }, ctx);
+  const { workspace: home } = await makeWorkspace(things, Team, { workspace: pi, name: "Home", input: {}, by }, ctx);
   const { thing: notebook } = await makeThing(
     things,
     NotesKind,
@@ -918,8 +919,9 @@ export async function setUpHome(
 }
 ```
 
-- The make runs the kind's `making` and checks the input against the kind's schema, as any make; `Plain` is the
-  workspace kind with no look of its own.
+- The make runs the kind's `making` and checks the input against the kind's schema, as any make. `Team` is the team
+  recipe's workspace kind ([a workspace kind](#i-want-a-workspace-kind)): p4 has no generic one, so a place to hold
+  things is some plugin's kind.
 - Server code has no "current workspace": the parent's id is your plugin's (a setting, a hook's argument).
 - Server code is no party: it makes and reads (`answerOf`, `archivedOf`), and deletes, renames and names a thing it
   keeps in step with the world outside wherever it lives (`remove`, `rename`, `nameOf`; `owner` for a make by the
@@ -978,8 +980,8 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
 ```
 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
-- A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input, things? })` (`things`:
-  starter things, made in the same commit).
+- A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`; what it starts with is
+  its kind's `making`'s.
 - The built-in "+ New" is the add sheet, `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`opens`:
   what it made opens; `start: { kind, overrides? }` opens on one kind's make form): Recommended here first
   (`Recommended`), then everything `makes` offers. A button of yours opens it; a place's Settings face has + New here.
@@ -1249,15 +1251,16 @@ down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` pic
 // rc-ops/test/ops.test.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { Plain, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { Workspace, withTicks } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { Team } from "../../rc-team/contract.ts";
 
   it("moves Work under another workspace, after a report of what stops coming down", async () => {
     const away = await asServer(async (ctx) => {
       const things = await ctx.get(Things, {});
       const by = { kind: "person", person: owner.person } as const;
       const pi = await things.pi({}, ctx);
-      return (await makeWorkspace(things, Plain, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
+      return (await makeWorkspace(things, Team, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
     });
     const parent = await as(owner, async (ctx) => {
       const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
@@ -1735,7 +1738,7 @@ export async function startSession(
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { AgentConversation, MAIN_CONVERSATION, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, AgentKind, idOf, ThingsList, until, Workspace, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
 import { within } from "../../../../test/until.ts";
 
@@ -1747,7 +1750,13 @@ describe("a session", () => {
       await share.setRole({ party: { kind: "person", person: ann.person }, role: "participant" }, ctx);
     });
     const answer = await as(ann, async (ctx) => {
-      const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
+      // The session's main conversation is its agent thing's `main` (A: the one thing of its kind living in it; once A
+      // has the session's id, ERNDL-1484, held by that id directly).
+      const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+      const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
+      const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
+      const main = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
+      const feed = await ctx.get(AgentConversation, { session, conversation: main });
       // A random id per input: a retry with the same id is taken once.
       await withTicks(feed, "send")!.submit({ parts: ["Hi!"], requestId: randomUUID() }, ctx);
       const read = withTicks(feed, "read")!;
@@ -1804,7 +1813,8 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 ```
 
 - Wait on `view`, which follows each commit; `entries` pages back from it.
-- `MAIN_CONVERSATION` is the main conversation; subagents' keys are in the agent thing's `conversations`.
+- The main conversation is the agent thing's `main` (`useMainConversation(session)` on a page); subagents' keys are in
+  the agent thing's `conversations`.
 - On the page, `<Transcript>` and `SessionComposer` (`/v1/web`) draw and write it; don't build a transcript of your own.
 - The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from
   `/v1/web` (an `import type` in a server test loads nothing).
@@ -2035,9 +2045,8 @@ execute: async ({ workspace, name, ...input }, _api, context) =>
 
 - The agents are Admin of what they make (`MAKER_NOTE`); a `workspace` argument says where its id comes from with
   `WORKSPACE_FROM`; a place without a role is refused with `noPlace`'s text.
-- Plain workspaces (`pi__things__plain__make`), sessions and projects are made this way:
-  `plugins/things/plain-tools.ts`, `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`. A kind whose input has
-  `private` (Plain, a project; a session's `shared: false`) takes it as a parameter: Private in the make's commit.
+- Sessions and projects are made this way: `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`. A kind whose input
+  has `private` (a project; a session's `shared: false`) takes it as a parameter: Private in the make's commit.
 
 See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode),
 §8.
@@ -2255,7 +2264,7 @@ gets `{ workspace, route }`.
 
 ```tsx
 // rc-team/web.tsx
-import { Plain } from "@earendil-works/p4/v1";
+import { Pi } from "@earendil-works/p4/v1";
 import { workspaceView } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { Overview } from "./overview.tsx";
@@ -2267,7 +2276,7 @@ import { Sessions } from "./sessions.tsx";
     view: teamPlugin.view("sessions"),
     title: messages.message("sessions"),
     View: Sessions,
-    kinds: [Plain],
+    kinds: [Pi],
   });
 ```
 
@@ -2413,7 +2422,8 @@ See: target [§2, §5](target-api.md#5-a-things-page-side-thingpage); [`plugins.
 
 A tool call shows in the transcript as a card; without one of its own it gets the generic card (the tool's name and its
 first short string argument; its arguments and output when opened). A plugin gives its tools cards from its page facet
-with `toolCard`, one per tool name; the card's words come from `describe`, the activity row's from `summary`.
+with `toolCard`, one per tool name; the card's words come from `describe` (and `running` while the call runs), the
+run's line takes the same words for the call's step (its `kind` picks the icon) and `summary` for the run's summary.
 
 ```tsx
 // rc-tally/web.tsx

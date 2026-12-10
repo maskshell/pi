@@ -877,8 +877,8 @@ problem and recommendation.
      - **Request answer type:** `RequestOutcome` (`/v1`), `{ kind: "made"; request; thing } | { kind: "declined";
        request; why? }`.
      - **Conversation keys:** `ConversationKey` (main's `str({ max: 20, pattern: "^[1-9][0-9]*$" })`) is Durable's
-       `ConversationId` as decimal text; `conversationKey(id)` in `/v1` is the one helper; `MAIN_CONVERSATION` is
-       `conversationKey(ROOT_CONVERSATION_ID)`.
+       `ConversationId` as decimal text; `conversationKey(id)` in `/v1` is the one helper; the main conversation is
+       the agent thing's `main`, not a key (item 241).
      - **Target tables:** `things.things` gains `familyMember`, `version`, `config`; new `things.pending-makes`,
        `things.seeds`, `things.requests`, `things.approvals`, `things.secrets` (a vault reservation is a row with
        `reserved: true`), `things.preferences`; deletion keeps `things.pending` (since T1's polish a persisted job,
@@ -2508,7 +2508,7 @@ builds it.
 
 ## The prompt plugin's instructions built (ERNDL-1528, 2026-12-07)
 
-225. Its default ticks, makers and people-only Edit are superseded by 228. DECIDED (Mario and Armin for no `language`;
+225. Its default ticks, makers and people-only Edit are superseded by 228, its starter Project rules by 239. DECIDED (Mario and Armin for no `language`;
      David for the rest, Mario reviews it on main; built with [ERNDL-1528 Prompt:
      instructions](https://linear.app/earendil/issue/ERNDL-1528)): **instructions are one text that people and agents
      read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere else") and 116,
@@ -2669,7 +2669,8 @@ builds it.
      - **No migrations** (Mario, 2026-12-06: "too big of a change"): the access tables change in place; the landing
        deploys with fresh data.
 
-229. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
+229. Its starter things on the make request are superseded by 240. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503;
+     target §3, §8, §18, §19, §21): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for: "people"`: a person signs in, an agent asks with
        `pi__things__workspace__request`, planned with ERNDL-1280); no `make`: only its plugin makes it. Replaces Make
@@ -2949,3 +2950,51 @@ builds it.
      reads of `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`, as pi's
      `loadContextFileFromDir` takes them. Why: a project with only a `CLAUDE.md` gets its instructions in p4 as in pi.
      The loads watch every one of the names, so a `CLAUDE.md` created or edited reaches the next request.
+
+## A project makes only its Session defaults (2026-12-09)
+
+239. DECIDED (Mario, 2026-12-09: "project workspaces should not create an instruction thing by default, just session
+     defaults"; supersedes 225's "Starter things"): **a new project comes with its Session defaults alone**, fixed, made
+     in its own make commit; no empty "Project rules". Instructions at a project are made by people in its Settings
+     (+ New here) like anywhere else. Why: an empty instructions thing in every project is clutter nobody asked for.
+     A workspace kind's `making` still names starter things (`fixed: false`) where a kind wants them (205).
+
+## No plain workspace kind (2026-12-09)
+
+240. DECIDED (Mario, 2026-12-09: "we should remove the plain workspace"; supersedes 229's starter things on the make
+     request): **the things layer declares no workspace kind but Pi.** `pi.things.plain` goes with its make form, its
+     agents' make tool and its recommendations; `/v1` no longer exports `Plain`. Pi, projects and sessions are the
+     built-in workspace kinds; a plugin that wants a place to hold things declares its own workspace kind (target §8).
+     - **No starter things on a make request:** `makeWorkspace` takes no `things` and `StarterThing` goes (its one user
+       was the plain workspace's "Start with"); what a workspace starts with is its kind's `making`'s (195, 205). The
+       `Workspace` contract and the store's object move to their next versions.
+     - **Workspaces of a removed kind stay:** no migration; they are answered as a workspace kind no plugin registers
+       (readable with everything in them, no new workspaces below, not moved; target §8), as an uninstalled thing
+       kind's things are (184).
+     - **The backup's "new Pi"** is one with no session anywhere: a workspace of another kind leaves it new.
+     - **Tests** use the test kinds instead: tests on an in-process host the area (`test.area`,
+       `plugins/things/test/kinds.ts`), tests on a real server the places test plugin (`test/plugins/places`, with a
+       make form and a make tool).
+
+## Subagents (ERNDL-1631, 2026-12-09)
+
+241. DECIDED (Mario, ERNDL-1631): **the main conversation is a choice on the agent thing: A's `main`.** Stored on A's
+     row (the server the one writer, Durable's root at the make and for sessions stored before), changed with `setMain`,
+     followed by the worker in `SessionSettings` like a conversation's model and location; no Durable document of its
+     own. Pages read it from A and draw nothing of another conversation until A answers. "Main only" is a
+     conversation's record (`owner` unset), never its id. Why: a fork of main gets a new id; every place that assumed
+     main = 1 would act on the wrong conversation, and the server already holds the session's choices.
+242. DECIDED (Mario, ERNDL-1631): **the subagents' registry is A's per-conversation rows**, with no Durable document of
+     our own for what the server holds. On his behalf (the main session, ERNDL-1631): a subagent's row of choices
+     carries its name, unique in the session (index `by_name`), the entry a fork read up to (`forkedAt`) and a one-shot's
+     reply schema, beside its model, location and tools allowlist; `addAgent` registers it with those first choices in
+     one write, for the session's agents only; whether it is archived is its conversations row's (`archived`, the one
+     place: A's two lists split by it and the worker follows it). The spawn's order: the Durable conversation (idle,
+     nothing submitted) and its anchor, then A's row, then the task. A spawn cut off before A's row leaves an idle
+     conversation and its anchor that no row names; the worker ends such anchors when the harness opens.
+243. DECIDED (Mario, ERNDL-1631, from ERNDL-726: "single shot codemode agent() should get a tool to return its
+     structured response that automatically terminates the run"): **a one-shot subagent with a schema answers through
+     `reply`**, a direct tool of its conversation alone whose parameters are the schema: Durable checks the arguments as
+     for every tool, a valid call ends the run, and `answer` gives the value as `result`. A run that ends without it is
+     asked once more ("Call the reply tool with your result; your answer must be its arguments."); a second run
+     without it answers its last text and no result.
