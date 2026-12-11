@@ -1,5 +1,5 @@
 // The subagents plugin's texts people see (decision 65): its title, the subagent tools' title and their tick's label
-// (as Share's preview shows it), and the page's words: the bar, the list, a subagent's header and the tool's card.
+// (as Share's preview shows it), and the page's words: the bar, the list, a subagent's breadcrumb and the tool's card.
 // Imported by the kind and the web facet.
 
 import { subagentsPlugin } from "./plugin.ts";
@@ -13,10 +13,9 @@ export const messages = subagentsPlugin.messages({
 		hiddenLine: "Disabled here: agents here and below start no subagents (messages already sent still arrive).",
 		tickUse: "Start and message subagents",
 		// The bar above the main conversation's composer and its list.
-		running: (names: string) => `Running: ${names}`,
-		runningCount: (count: number) => `${count} running`,
-		subagents: (count: number) => (count === 1 ? "1 subagent" : `${count} subagents`),
+		moreSubagents: (count: number) => (count === 1 ? "1 more subagent" : `${count} more subagents`),
 		listTitle: "Subagents",
+		filter: "Filter by name",
 		main: "Main",
 		archived: "Archived",
 		noArchived: "No archived subagents",
@@ -31,12 +30,10 @@ export const messages = subagentsPlugin.messages({
 		failedWhy: (reason: string) => `failed: ${reason}`,
 		stopped: "stopped",
 		more: (name: string) => `More for ${name}`,
-		stop: "Stop",
 		archive: "Archive",
 		restore: "Restore",
-		// A subagent's header above its transcript.
+		// A subagent's breadcrumb, the title of a session view bound to it.
 		back: "Back to the main conversation",
-		filesHere: "Open its folder in Files",
 		// The subagent tool's card.
 		spawned: "Started subagent",
 		spawning: "Starting subagent",
@@ -45,6 +42,8 @@ export const messages = subagentsPlugin.messages({
 		asked: "Asked",
 		configured: "Configured",
 		stoppedAgent: "Stopped",
+		archivedAgent: "Archived",
+		called: "Subagent call",
 		listed: "Listed subagents",
 		openAgent: (name: string) => `Open ${name}'s transcript`,
 	},

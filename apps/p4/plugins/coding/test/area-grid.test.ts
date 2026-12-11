@@ -1,20 +1,23 @@
 // A session's area as the coding app keeps it (`area-grid.ts`): the placement rule (the first view split off to the
-// transcript's right at 60/40, later ones as tabs in the group that last took a view, else beside the transcript; a view
-// open already stays; without the focus a new tab is active only in a group not focused, and unseen), what a drag
-// changes (a view moved into another group makes it the last; the transcript moving doesn't), what a close leaves (the
-// transcript whole once the last view goes, the focus to the neighbour), the address's focused view (opened, active,
-// seen; the same area when nothing changes; a subagent's conversation in the transcript, kept beside another view),
-// and the stored area read back (a trust boundary).
+// transcript's right at 60/40, later ones as tabs in the group that last took a view, else beside the transcript; a
+// side entry placed below in a group split under the transcript's at 65/35, never a tab of the last group, every
+// group's tab in use kept, and staying where the person moves it; one placed apart in a group split under the last
+// group's right, that group's tab in use kept, beside the transcript the first time; a view open already stays; without
+// the focus a new tab is active only in a group not focused, and unseen), what a drag changes (a view moved into
+// another group makes it the last; the transcript moving doesn't), what a close leaves (the transcript whole once the
+// last view goes, the focus to the neighbour), the address's focused view (opened, active, seen; the same area when
+// nothing changes), each conversation's area under its own key (the main one's the key areas had before), and the
+// stored area read back (a trust boundary; an area stored with a conversation reads as main's).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ConversationKey } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { groupOf, groupsOf, type PaneGroupId, type PaneId, splitPane } from "@earendil-works/p4/v1/web";
 import {
 	type AreaFocus,
 	type AreaGrid,
 	type AreaView,
+	areaGridKey,
 	arranged,
 	closeViews,
 	FRESH_AREA,
@@ -22,6 +25,7 @@ import {
 	paneOfView,
 	parseAreaGrid,
 	TRANSCRIPT,
+	TRANSCRIPT_ABOVE_SHARE,
 	withFocused,
 } from "../area-grid.ts";
 
@@ -42,11 +46,16 @@ function view(area: AreaView): AreaFocus {
 	return { kind: "view", view: area };
 }
 
-/** The address focusing the transcript on the main conversation. */
-const MAIN: AreaFocus = { kind: "transcript", conversation: null };
+/** The address focusing the transcript. */
+const MAIN: AreaFocus = { kind: "transcript" };
 
-/** A subagent's conversation. */
-const SEVEN: ConversationKey = ids.conversation("7");
+/** A side entry's view at its start. */
+function part(name: string): AreaView {
+	return { kind: "part", part: name, piece: [] };
+}
+
+/** Opening a side entry placed below the transcript, with the focus. */
+const BELOW = { ...FOCUSED, placement: "below" } as const;
 
 describe("the placement rule", () => {
 	it("splits the first view off to the transcript's right, the transcript keeping 60 %", () => {
@@ -122,6 +131,82 @@ describe("the placement rule", () => {
 	});
 });
 
+describe("a side entry placed below the transcript", () => {
+	it("opens in a group split under the transcript's, the transcript keeping 65 % of the height", () => {
+		const grid = openView(FRESH_AREA, part("terms"), BELOW);
+		assert.equal(grid.tree.kind, "split");
+		if (grid.tree.kind !== "split") return;
+		assert.equal(grid.tree.direction, "column");
+		assert.deepEqual(grid.tree.sizes, [TRANSCRIPT_ABOVE_SHARE, 1 - TRANSCRIPT_ABOVE_SHARE]);
+		assert.deepEqual(
+			groupsOf(grid.tree).map((group) => group.tabs),
+			[[TRANSCRIPT], [paneOfView(part("terms"))]],
+		);
+		assert.equal(grid.lastThing, null, "no group the next view beside joins");
+	});
+
+	it("goes under the transcript, never as a tab of the last group, and keeps every group's tab in use", () => {
+		const two = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), thing("notes"), FOCUSED);
+		const side = groupOfView(two, thing("notes"))!;
+		const shown = openView(two, thing("plan"), FOCUSED);
+		const grid = openView(shown, part("terms"), BELOW);
+		assert.notEqual(groupOfView(grid, part("terms")), side);
+		assert.deepEqual(groupOf(grid.tree, paneOfView(part("terms")))?.tabs, [paneOfView(part("terms"))]);
+		assert.equal(groupOf(grid.tree, paneOfView(thing("plan")))?.active, paneOfView(thing("plan")), "its tab kept");
+		assert.equal(grid.lastThing, shown.lastThing);
+		if (grid.tree.kind !== "split") return assert.fail("a split");
+		assert.equal(grid.tree.direction, "row", "the transcript and the entry below it, beside the side group");
+		const column = grid.tree.children[0]!;
+		assert.equal(column.kind === "split" && column.direction, "column");
+	});
+
+	it("stays where the person moved it", () => {
+		const grid = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), part("terms"), BELOW);
+		const terms = paneOfView(part("terms"));
+		const moved = arranged(grid, splitPane(grid.tree, terms, groupOfView(grid, thing("plan"))!, "right"));
+		const again = withFocused(moved, view(part("terms")), "below");
+		assert.equal(groupOf(again.tree, terms)?.paneGroup, groupOf(moved.tree, terms)?.paneGroup);
+	});
+});
+
+/** Opening a side entry placed apart from the last group, with the focus. */
+const APART = { ...FOCUSED, placement: "apart" } as const;
+
+describe("a side entry placed apart", () => {
+	it("opens in a group split under the last group, halving it, which keeps its tab in use", () => {
+		const one = openView(FRESH_AREA, part("files"), FOCUSED);
+		const grid = openView(one, part("file"), APART);
+		assert.deepEqual(
+			groupsOf(grid.tree).map((group) => group.tabs),
+			[[TRANSCRIPT], [paneOfView(part("files"))], [paneOfView(part("file"))]],
+			"a pane of its own under the last group",
+		);
+		if (grid.tree.kind !== "split") return assert.fail("a split");
+		assert.deepEqual(grid.tree.sizes, [0.6, 0.4], "the transcript keeps its share");
+		const column = grid.tree.children[1]!;
+		assert.equal(column.kind === "split" && column.direction, "column", "the last group's column halved");
+		assert.deepEqual(column.kind === "split" && column.sizes, [0.5, 0.5]);
+		assert.equal(groupOf(grid.tree, paneOfView(part("files")))?.active, paneOfView(part("files")));
+		assert.equal(grid.lastThing, one.lastThing, "no group the next view beside joins");
+		const next = openView(grid, thing("plan"), FOCUSED);
+		assert.equal(
+			groupOfView(next, thing("plan")),
+			groupOfView(next, part("files")),
+			"the next view beside the first",
+		);
+	});
+
+	it("goes beside the transcript when no view is open, and stays where it is once open", () => {
+		const grid = openView(FRESH_AREA, part("file"), APART);
+		assert.deepEqual(
+			groupsOf(grid.tree).map((group) => group.tabs),
+			[[TRANSCRIPT], [paneOfView(part("file"))]],
+		);
+		const again = withFocused(grid, view({ ...part("file"), piece: ["x"] }), "apart");
+		assert.equal(groupsOf(again.tree).length, 2, "no second split");
+	});
+});
+
 describe("closing views", () => {
 	it("gives the transcript the whole area when the last view goes, the focus to its neighbour, and never closes the transcript", () => {
 		const two = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), thing("notes"), FOCUSED);
@@ -146,15 +231,10 @@ describe("the address's focused view", () => {
 		assert.equal(withFocused(FRESH_AREA, MAIN), FRESH_AREA, "the transcript");
 	});
 
-	it("shows a subagent's conversation in the transcript, kept while another view has the focus (ERNDL-1631)", () => {
-		const reviewer = withFocused(FRESH_AREA, { kind: "transcript", conversation: SEVEN });
-		assert.equal(reviewer.conversation, SEVEN, "the subagent's");
-		const beside = withFocused(reviewer, view(thing("plan")));
-		assert.equal(beside.conversation, SEVEN, "kept beside another view");
-		assert.equal(withFocused(beside, { kind: "transcript", conversation: SEVEN }).conversation, SEVEN);
-		const back = withFocused(beside, MAIN);
-		assert.equal(back.conversation, null, "the main one again");
-		assert.equal(groupOf(back.tree, TRANSCRIPT)?.active, TRANSCRIPT);
+	it("keeps each conversation's area under its own key, the main one's as before (ERNDL-1631)", () => {
+		const session = ids.session("s1");
+		assert.equal(areaGridKey(session, null), `pi.coding.session:${session}`, "the key areas had before");
+		assert.equal(areaGridKey(session, ids.conversation("7")), `pi.coding.session:${session}:7`);
 	});
 });
 
@@ -178,10 +258,7 @@ describe("the stored area read back", () => {
 			undefined,
 		);
 		assert.equal(parseAreaGrid({ ...stored, lastThing: "g7" })?.lastThing, null, "a last group the tree lacks");
-		assert.equal(parseAreaGrid({ ...stored, conversation: "7" })?.conversation, "7", "a subagent's conversation");
-		assert.equal(parseAreaGrid({ ...stored, conversation: "x7" })?.conversation, null, "not a conversation's key");
-		const { conversation: _none, ...older } = stored;
-		assert.equal(parseAreaGrid(older)?.conversation, null, "an area stored before it had one: the main one");
+		assert.deepEqual(parseAreaGrid({ ...stored, conversation: "7" }), grid, "stored with a conversation: main's");
 		assert.equal(parseAreaGrid("nonsense"), undefined);
 	});
 });

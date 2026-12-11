@@ -10,19 +10,20 @@ import { plugin } from "@earendil-works/p4/v1/web";
 const subagentsWeb = plugin("pi.subagents");
 
 /**
- * The bar above the main conversation's composer while the session has subagents not archived: the running ones by
- * name and how many there are; a press opens their list (a popover on a desktop, a sheet on a phone: Main, each
- * subagent's state, model, folder, fork and last activity, Stop and Archive, the archived ones behind a fold). A row
- * opens its transcript through the host's `useOpenConversation`. Nothing while there are none.
+ * The bar above the main conversation's composer while the session has subagents not archived: a pill per subagent
+ * (working first, its status mark and name; a press opens it), and "+N" for those that don't fit, which opens their
+ * list in a popover (Main, each subagent's state, model, fork and last activity, Archive, the archived ones behind a
+ * fold). A row opens its transcript through the host's `useOpenConversation`. Nothing
+ * while there are none.
  */
 export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId }>("bar");
 
 /**
- * The header above a subagent's transcript shown in place of the main one: back to the main conversation, the
- * session's and the subagent's names (not editable here), where it works (`SessionLocation` for its conversation),
- * Files at its location (in a session's area, `useSessionSide`), and Stop and Archive.
+ * The title of a session view bound to a subagent's conversation, a breadcrumb: back to the main conversation (the
+ * host's `useOpenConversation`), then the session's name (which goes back too) and the subagent's (not editable here). The host places it
+ * where its header names what it shows, with the conversation's location (`SessionLocation` for it) beside or under it.
  */
-export const SubagentHeader = subagentsWeb.component<{
+export const SubagentTitle = subagentsWeb.component<{
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
-}>("header");
+}>("title");
