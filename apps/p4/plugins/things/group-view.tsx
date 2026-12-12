@@ -1,21 +1,23 @@
-// The group page (target §10, §21; groups mock 5): the things plugin's view of groups, `pi.things.group`, on a
-// group's address (`/w/<path>/g/<group>`) and in a host's tab, on the Settings frame's rows. The head: the group's
-// icon, its name (renamed in place by its manager, `renameGroup`: the one rule of every rename, `TitleInPlace`), who
-// manages it ("Group · managed by Family"); read from the group's hold (`Group`, held with `useThingHold` naming its
-// members, so its first answer carries them), so the view itself needs no role row of the group's (its address does:
-// `Locate` places a group by its row on the path). Members: one row per person (their rows joined by id), how they
-// came in under the name; a row opens its sheet (Open their page, Remove from <group> for the manager where a row of
-// theirs `removeMember` takes); + Add member for its manager (the people picker's persons at the place its manager
-// acts from, one pick at a time). For its manager with Share at that place (the managing workspace; for a group the
-// owners manage, the place it is seen from): Invite link, waiting until the group's role there is known, then the
-// invite sheet with this group and that role chosen to begin with (Participant without one), and the open links of
-// that place joining the group, each opening its sheet with Revoke. Used in: its role at the workspace it is seen
-// from, a pick for a Share holder there, read only otherwise. Last, under Manage, for its manager: Delete… asking
-// first once its members are known (`removeGroup`: its roles and open links go, its members stay persons), then the
-// Settings of the place it was seen from. A reader the group's admission refuses (present where it is put in,
-// neither a member nor its manager nor an owner) reads that they can't see its members.
+// The group page (target §10, §21; groups mock 5): the things plugin's view of groups, `pi.things.group`, on a group's
+// address (`/w/<path>/g/<group>`) and in a host's tab, on the Settings frame's rows. The head: the group's icon, its
+// name (renamed in place by its manager, `renameGroup`: the one rule of every rename, `TitleInPlace`), who manages it
+// ("Group · managed by Family"); read from the group's hold (`Group`, held with `useThingHold` naming its members, so
+// its first answer carries them), so the view itself needs no role row of the group's (its address neither: `Locate`
+// places a group by its row on the path, and at its home, the managing workspace or Pi, as itself for its manager, its
+// members and the owners). Members: one row per person (their rows joined by id), how they came in under the name; a
+// row opens its sheet (Open their page where `Locate` places them from here, Remove from <group> for the manager where
+// a row of theirs `removeMember` takes); + Add member for its manager (the people picker's persons at the place its
+// manager acts from, one pick at a time). For its manager with Share at that place (the managing workspace; for a group
+// the owners manage, the place it is seen from): Invite link, waiting until the group's role there is known, then the
+// invite sheet with this group and that role chosen to begin with (Participant without one), and the open links of that
+// place joining the group, each opening its sheet with Revoke. Used in: its role at the workspace it is seen from ("No
+// role" at its home without one: a normal state), a pick for a Share holder there, read only otherwise; left out for a
+// reader not present there (a member at its home), who can't see that place's people. Last, under Manage, for its
+// manager: Delete… asking first once its members are known (`removeGroup`: its roles and open links go, its members
+// stay persons), then the Settings of the place it was seen from. A reader the group's admission refuses (present where
+// it is put in, neither a member nor its manager nor an owner) reads that they can't see its members.
 
-import type { Context, GroupId, PersonId, Reference, Rung, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, GroupId, PathRow, PersonId, Reference, Rung, WorkspaceId } from "@earendil-works/p4/v1";
 import { Group, type GroupMember, type ManagedBy, RUNGS, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -49,7 +51,7 @@ import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
-import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
+import { type Joined, joinedBy, type PeopleTexts, usePeopleTexts } from "./people-lines.ts";
 import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { SETTINGS } from "./settings-up.tsx";
@@ -68,6 +70,8 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
 	const change = withTicks(ref, "change");
+	// The page's own answer for the group here (one hold per page): its path names the managing workspace at its home.
+	const located = useLocate({ workspace, group });
 	// Where its manager acts (adds members, invites into it, removes it): the managing workspace, or, for a group the
 	// owners manage, the place it is seen from (their Share is everywhere).
 	const place =
@@ -84,7 +88,11 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 							name={info.name}
 							onRename={change === undefined ? undefined : (name, ctx) => change.renameGroup({ name }, ctx)}
 						/>
-						<ManagerLine managedBy={info.managedBy} texts={texts} />
+						<ManagerLine
+							managedBy={info.managedBy}
+							path={located.kind === "ready" ? located.path : undefined}
+							texts={texts}
+						/>
 					</div>
 				</div>
 			)}
@@ -102,10 +110,27 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 	);
 }
 
-/** "Group · managed by <place>" (a component of its own: its hook holds the managing workspace). */
-function ManagerLine({ managedBy, texts }: { readonly managedBy: ManagedBy; readonly texts: PeopleTexts }) {
+/**
+ * "Group · managed by <place>": the managing workspace named by its row of `path`, the group's answer here. The view
+ * draws only once `Locate` placed the group (the view order waits for it, on an address and in a host's tab), and a
+ * workspace-managed group is placed only within its managing workspace's subtree (at its home, or where a row of its
+ * own sits, which stays in that subtree), so the row is there; its name is on the reader's own path, also where they
+ * aren't present.
+ */
+function ManagerLine({
+	managedBy,
+	path,
+	texts,
+}: {
+	readonly managedBy: ManagedBy;
+	readonly path: readonly PathRow[] | undefined;
+	readonly texts: PeopleTexts;
+}) {
 	const { t } = useMessages(page);
-	const named = useManagingWorkspace(managedBy);
+	const names = useNames();
+	const onPath =
+		managedBy.kind === "workspace" ? path?.find((row) => row.workspace === managedBy.workspace) : undefined;
+	const named = onPath === undefined ? undefined : names.place(onPath.kind, onPath.name);
 	return (
 		<span className={styles.line} data-things-group-manager="">
 			{managedBy.kind === "workspace" && named !== undefined
@@ -189,7 +214,11 @@ function Members({
 	);
 }
 
-/** A member's sheet: Open their page, Remove from <group> (where the manager may), its line saying what it does. */
+/**
+ * A member's sheet: Open their page (where `Locate` places them from `workspace`: a member of a group with no role
+ * there may be placed nowhere here; disabled while it loads, so nothing below it moves), Remove from <group> (where
+ * the manager may), its line saying what it does; offering neither, one line saying where their page opens.
+ */
 function MemberSheet({
 	joined,
 	group,
@@ -209,40 +238,50 @@ function MemberSheet({
 	const host = useViewHost();
 	const action = useAction();
 	const person = joined.row.person;
+	const located = useLocate({ workspace, person });
+	const opens = located.kind !== "denied";
+	// Nothing to offer: one line says where their page opens, in place of an empty list.
+	const note =
+		onRemove !== undefined ? t("removeMemberNote", joined.row.name, group) : opens ? undefined : t("memberNoPage");
 	return (
 		<RowSheet
 			data={{ "data-things-member-sheet": person }}
 			Icon={PersonIcon}
 			line={sources}
-			note={onRemove === undefined ? undefined : t("removeMemberNote", joined.row.name, group)}
+			note={note}
 			onClose={onClose}
 			title={joined.row.name}
 		>
 			{({ close }) => (
 				<>
-					<RowList>
-						<ActionRow
-							data={{ "data-things-member-open": person }}
-							Icon={ChevronRightIcon}
-							label={t("openPage", joined.row.name)}
-							onChoose={() => host.openTarget({ kind: "person", workspace, person })}
-							plain
-						/>
-						{onRemove === undefined ? null : (
-							<ActionRow
-								danger
-								data={{ "data-things-member-remove": person }}
-								Icon={PersonRemoveIcon}
-								label={t("removeFromGroup", group)}
-								onChoose={() =>
-									action.run(async (ctx) => {
-										await onRemove(ctx);
-										close();
-									})
-								}
-							/>
-						)}
-					</RowList>
+					{!opens && onRemove === undefined ? null : (
+						<RowList>
+							{!opens ? null : (
+								<ActionRow
+									data={{ "data-things-member-open": person }}
+									disabled={located.kind === "loading"}
+									Icon={ChevronRightIcon}
+									label={t("openPage", joined.row.name)}
+									onChoose={() => host.openTarget({ kind: "person", workspace, person })}
+									plain
+								/>
+							)}
+							{onRemove === undefined ? null : (
+								<ActionRow
+									danger
+									data={{ "data-things-member-remove": person }}
+									Icon={PersonRemoveIcon}
+									label={t("removeFromGroup", group)}
+									onChoose={() =>
+										action.run(async (ctx) => {
+											await onRemove(ctx);
+											close();
+										})
+									}
+								/>
+							)}
+						</RowList>
+					)}
 					<ErrorLine text={action.error} />
 				</>
 			)}
@@ -251,8 +290,10 @@ function MemberSheet({
 }
 
 /**
- * Used in: the group's role at `workspace` ("Role in Family"), as Share shows it there (`Locate`'s people row; none
- * yet: "No role"); a Share holder there picks it (a rung, or none to take it away), others read it.
+ * Used in: the group's role at `workspace` ("Role in Family"), as Share shows it there (`Locate`'s people row; none,
+ * the group at its home with no role there: "No role"); a Share holder there picks it (a rung, or none to take it
+ * away), others read it. Nothing while `Locate` loads, nor for a reader not present there (its path ends inert: a member
+ * at its home).
  */
 function UsedIn({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
@@ -264,6 +305,8 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const share = withTicks(ref, "share");
 	const action = useAction();
+	// Nothing guessed before the answer; nothing for a reader not present there.
+	if (located.kind === "loading" || (located.kind === "ready" && located.path.at(-1)?.present === false)) return null;
 	const row = located.kind === "ready" && located.placement === "people" ? located.row : undefined;
 	const role: Rung | typeof NONE = row === undefined ? NONE : row.role;
 	const options = [

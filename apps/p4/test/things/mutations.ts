@@ -5,6 +5,9 @@
 import { type Mutation, mutate } from "../mutate.ts";
 import { MOVES } from "./move-mutations.ts";
 
+/** Keyed makes: a thing server code keeps, its id derived from a key (`keyed-make.ts`). */
+const KEYED = "test/things/keyed-make.test.ts";
+
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
@@ -484,6 +487,46 @@ const APPS: readonly Mutation[] = [
 		find: "[...facts.own, ...forKind, ...facts.wide.every]",
 		replace: "[...facts.own, ...facts.wide.every, ...forKind]",
 		tests: ["test/things/view-order.test.ts"],
+	},
+	{
+		rule: "a group with no people row is located at its managing workspace",
+		file: "src/things/list-rows.ts",
+		find: "? managedBy.workspace === workspace",
+		replace: "? managedBy.workspace !== workspace",
+		tests: ["test/things/locate.test.ts"],
+		fails: "a roleless group is located at its home for its manager",
+	},
+	{
+		rule: "a group no workspace manages has its home at Pi",
+		file: "src/things/list-rows.ts",
+		find: "?.parent === NO_PARENT;",
+		replace: "?.parent !== NO_PARENT;",
+		tests: ["test/things/locate.test.ts"],
+		fails: "a group no workspace manages is located at Pi",
+	},
+	{
+		rule: "a group at its home only for its manager, its members and the owners",
+		file: "src/things/list-rows.ts",
+		find: 'return home && r.rules.groupAccess(group, who, NO_MEETING) !== "none" ? row : undefined;',
+		replace: "return home ? row : undefined;",
+		tests: ["test/things/locate.test.ts"],
+		fails: "a roleless group is denied away from its home and to whom it doesn't admit",
+	},
+	{
+		rule: "Share's row of a group opens where Locate places it at its home",
+		file: "src/things/list-rows.ts",
+		find: ": groupAtHome(r, here.workspace, party.group, here.who) !== undefined;",
+		replace: ": false;",
+		tests: ["test/things/locate.test.ts"],
+		fails: "a group's Share row opens where Locate places it",
+	},
+	{
+		rule: "a person's group row has its home: its managing workspace, else Pi",
+		file: "src/things/store.ts",
+		find: 'const home = managedBy.kind === "workspace" ? managedBy.workspace : pi();',
+		replace: "const home = pi();",
+		tests: ["test/things/person-object.test.ts"],
+		fails: "a group row's home is its managing workspace, else Pi",
 	},
 	{
 		rule: "ERNDL-1409 Locate's path rows run root first",
@@ -5694,6 +5737,47 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a rename needs the group's manager",
 	},
 	{
+		rule: "a member's removal and a rename need the group's manager at the write's turn",
+		file: "src/things/store.ts",
+		find: "(c) => managerCheck(group, c),",
+		replace: "() => ({ allowed: () => true, refusal: () => new Error() }),",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "a member's removal needs the group's manager at the write's turn",
+	},
+	{
+		rule: "a member's removal and a rename are refused for a group that doesn't exist",
+		file: "src/things/store.ts",
+		find: "(asks) => groupRefusal(asks.reads, { group }),",
+		replace: "() => {},",
+		tests: ["test/things/group-object.test.ts"],
+		// Both cases' `refused` (a missing group's removal and rename) fail only as a rejection that never came.
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "a member's addition needs the group's manager at the write's turn",
+		file: "src/things/store.ts",
+		find: "\t\t\t\t\t\t\t\tmanagerCheck(args.group, c),\n\t\t\t\t\t\t\t\tofferCheck(",
+		replace: "\t\t\t\t\t\t\t\tofferCheck(",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "a member's addition needs the group's manager at the write's turn",
+	},
+	{
+		rule: "Group hands its holder to removeMember's write check",
+		file: "src/things/group-object.ts",
+		find: "store.removeMember({ group, person, caller }, ctx)",
+		replace: "store.removeMember({ group, person }, ctx)",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "Group hands its holder to the write's manager check",
+	},
+	{
+		rule: "Group hands its holder to addMember's write check",
+		file: "src/things/group-object.ts",
+		find: "store.addToGroup({ group, person, source: by, caller }, ctx)",
+		replace: "store.addToGroup({ group, person, source: by }, ctx)",
+		tests: ["test/things/group-object.test.ts"],
+		fails: "Group hands its holder to the write's manager check",
+	},
+	{
 		rule: "a group's removal needs Share where it is asked",
 		file: "src/things/store.ts",
 		find: "(c) => allOf(shareCheck({ workspace }, c), managerCheck(group, c)),",
@@ -5710,6 +5794,55 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a group's rename patches its row alone",
 	},
 	...WHERE_THEY_ARE,
+	{
+		rule: "a derived id is the UUIDv5 of Pi's id, the kind's name and the key",
+		file: "src/things/keyed-make.ts",
+		find: "[kind, key].join",
+		replace: "[key].join",
+		tests: [KEYED],
+		fails: "the derived id is the UUIDv5 of Pi's id, the kind's name and the key",
+	},
+	{
+		rule: "a keyed make of a live thing makes nothing",
+		file: "src/things/store.ts",
+		find: 'if (row === undefined) return "none";',
+		replace: 'return "none";',
+		tests: [KEYED],
+		fails: "a keyed make of a live thing makes nothing",
+	},
+	{
+		rule: "a keyed make waits while the earlier thing's retirement runs",
+		file: "src/things/keyed-make.ts",
+		find: "\t\t\t\tawait this.#settled(thing, ctx);\n",
+		replace: "",
+		tests: [KEYED],
+		fails: "a keyed make waits while the earlier thing's retirement runs",
+	},
+	{
+		rule: "a keyed make decides live and archived by its first read",
+		file: "src/things/keyed-make.ts",
+		find: '\t\t\tcase "archived":\n\t\t\t\tthrow',
+		replace:
+			'\t\t\tcase "archived":\n\t\t\t\tawait this.#settled(thing, ctx);\n\t\t\t\tif ((await this.#store.standing(thing, ctx)) === "none") return (await makeAt(thing), thing);\n\t\t\t\tthrow',
+		tests: [KEYED],
+		fails: "a keyed make never makes while the earlier thing's retirement runs",
+	},
+	{
+		rule: "one keyed make of an id at a time",
+		file: "src/things/keyed-make.ts",
+		find: "\t\tawait this.#claim(thing, ctx);\n\t\ttry {\n\t\t\treturn await this.#make(thing, makeAt, ctx);\n\t\t} finally {\n\t\t\tthis.#release(thing);\n\t\t}\n",
+		replace: "\t\treturn await this.#make(thing, makeAt, ctx);\n",
+		tests: [KEYED],
+		fails: "two keyed makes at once make one thing",
+	},
+	{
+		rule: "an archived thing of the id refuses a keyed make",
+		file: "src/things/store.ts",
+		find: 'return row.archivedAt === NOT_ARCHIVED ? "live" : "archived";',
+		replace: 'return "live";',
+		tests: [KEYED],
+		fails: "an archived thing of the id refuses a keyed make",
+	},
 ];
 
 await mutate(MUTATIONS);

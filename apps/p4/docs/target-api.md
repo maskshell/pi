@@ -147,7 +147,7 @@ build leaves them out and each process passes its own in): `@earendil-works/p4/v
 | Entry point | Holds |
 |---|---|
 | `@earendil-works/p4/v1` (shared) | every host: `plugin()` (the one way a plugin makes a name, "Names" below; no raw definer), `defineFacet` typed with p4's principals, the host kinds and typed ids, the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, Selections, the lists and objects it serves: sections 3 to 14), the page's sign-in constants and the base's addresses, the helpers for plugins (`withTicks`, `checkValue`, `described`, `contribute`, `until`, `reportError`). Re-exported: Chord's root less its raw definers (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`, `hostKind`), pi-schema's root whole, pi-ai's provider and auth types, Durable's typed entry kinds. Its own names: `admin`, `advertisedKinds`, `agentKind`, `agentTool`, `allOf`, `AllPeople`, `anyOf`, `AppliedHost`, `ApplyRecord`, `ArchivedList`, `ArchivedRow`, `AssistantEntry`, `ATTENTION`, `attention`, `awaitWithContext`, `BACKGROUND_CONTEXT`, `BaseComparison`, `Caller`, `CallerKey`, `callerKeyOf`, `checkValue`, `ChildPresence`, `ChildRow`, `collect`, `collectedByKey`, `collectedByPlugin`, `CompactionEntry`, `compareNames`, `contribute`, `covers`, `DefaultApp`, `defineSummary`, `described`, `editor`, `EpochMs`, `epochNow`, `epochOf`, `epochPlus`, `evolveInterface`, `FailedPlugin`, `FolderPath`, `foldName`, `forgetSignIn`, `Group`, `GroupId`, `GroupMember`, `GroupView`, `HostFailures`, `idOf`, `INVITE_PATH`, `InviteUses`, `ItemKey`, `KindName`, `kindOfAgent`, `KindView`, `LINK_PROTOCOL`, `LinkRow`, `Locate`, `LocateAnswer`, `ManagedBy`, `ManagedByKey`, `ManagedRow`, `ManagedThingsList`, `marked`, `matches`, `matchesWords`, `mayMake`, `Me`, `MyMarks`, `NAME_MAX`, `NO_KIND`, `NO_TIME`, `NOT_ASKED`, `OpensWith`, `P4Principal`, `PAGE_SIGN_IN_STORAGE`, `pageBinding`, `participant`, `Party`, `PartyKey`, `partyKey`, `PathRow`, `Person`, `PersonGroup`, `PersonId`, `PersonView`, `Pi`, `PI_WORKSPACE`, `PickerRow`, `PiGroupRow`, `PiLinkRow`, `PiPersonRow`, `plugin`, `PluginMarks`, `PluginName`, `PluginPath`, `PluginRow`, `Problem`, `ProblemRow`, `QUERY_MAX`, `reaches`, `reportError`, `ResetEntry`, `Role`, `RolePlaceRow`, `RolePlaces`, `RoleValue`, `Rung`, `RUNGS`, `RunningHost`, `selectBinding`, `SelectionList`, `SelectionRow`, `SelectionRowKey`, `SelectionSpec`, `Server`, `ServerBase`, `Session`, `SessionId`, `sessionOf`, `ShareRow`, `ShareSetter`, `SIGN_IN_STORAGE`, `SIGN_OUT_PATH`, `SignInId`, `Source`, `sourceKey`, `SourceKey`, `SystemEntry`, `ThingId`, `ThingKindsView`, `ThingListRow`, `ThingOrWorkspaceId`, `ThingPlace`, `ThingsList`, `thingsMessages`, `TOKEN_PROTOCOL`, `toolOfAgent`, `ToolResultEntry`, `touchedWithin`, `UNINSTALLED`, `unread`, `until`, `UserEntry`, `VIEW_ID_PATTERN`, `viewer`, `ViewId`, `withAbortSignal`, `withCancel`, `withTicks`, `wordsOf`, `Workspace`, `WorkspaceId`, `WorkspacePath`. |
-| `/v1/server` | server only: the things layer's server side (`thingServer`, `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, `makeThing`, the owner check), the registries the base serves (`ServerRuntime`, `ServerCommands`, ...), the route to session workers (`SessionAccess`), the base's plugin state (read only, section 21), the runner's control messages, the token helpers. Re-exported: Chord's HTTP surface whole, its sync layer, process locks and SQLite opener; Durable's and pi-ai's roots whole, Durable's environments; pi-env's and pi-mcp's clients; `ws`'s WebSocket. Its own names: `abortWhenLost`, `acceptHostKey`, `admitOwner`, `attachTerminal`, `callerKey`, `callerOf`, `callerOfPrincipal`, `checkValue`, `closeTerminal`, `completeMcpSignIn`, `completeStaged`, `Connection`, `createMcpAuthProvider`, `crossed`, `crossedReport`, `FileError`, `FileSyncStateStore`, `FileSystemSyncRemote`, `findEnvKeys`, `FlushScheduler`, `forgetHostKey`, `Gives`, `givesTo`, `hashToken`, `isJsonValue`, `LinkOpened`, `listenForLoopbackSignIn`, `listTerminals`, `loadProvider`, `LocalExecutionEnv`, `LOG_START`, `makeThing`, `makeWorkspace`, `matchesHash`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpOAuthAuthorizationRequiredError`, `McpSessionExpiredError`, `McpSignInCancelledError`, `McpTimeoutError`, `NEW_AGENTS`, `newToken`, `NodeExecutionEnv`, `OAuthError`, `OneThing`, `openNodeSqliteDatabase`, `openProcess`, `openTerminal`, `OwnerAccess`, `parseWwwAuthenticate`, `People`, `PersonsRemoved`, `piEnvDaemons`, `processLock`, `pullSession`, `Redeemed`, `RefusalReason`, `RemoteExecutionEnv`, `runsAll`, `sameStart`, `scanHostKey`, `serveMarks`, `ServerCommands`, `ServerRuntime`, `serveSelections`, `serveThingReferences`, `SessionAccess`, `setRowFacts`, `SignedOutPageScripts`, `Spent`, `sshArguments`, `sshConnection`, `stagedDir`, `startMcpSignIn`, `startSetOf`, `STATELESS_PROTOCOL_VERSION`, `StdioTransport`, `StreamableHttpTransport`, `SYNC_PROTOCOL`, `thingAs`, `ThingCleanups`, `thingInterface`, `ThingInterfaces`, `ThingKinds`, `ThingRecordRow`, `ThingRecords`, `Things`, `thingServer`, `uncrossed`, `uncrossedReport`, `uploadSession`, `waitForLoopbackSignIn`, `WebSocket`, `workerControl`, `workerMessage`, `WorkerRunners`, `WorkerRunnerWraps`, `WorkspaceKindOf`, `workspaceServer`. |
+| `/v1/server` | server only: the things layer's server side (`thingServer`, `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, `makeThing`, the owner check), the registries the base serves (`ServerRuntime`, `ServerCommands`, ...), the route to session workers (`SessionAccess`), the base's plugin state (read only, section 21), the runner's control messages, the token helpers. Re-exported: Chord's HTTP surface whole, its sync layer, process locks and SQLite opener; Durable's and pi-ai's roots whole, Durable's environments; pi-env's and pi-mcp's clients; `ws`'s WebSocket. Its own names: `abortWhenLost`, `acceptHostKey`, `admitOwner`, `attachTerminal`, `callerKey`, `callerOf`, `callerOfPrincipal`, `checkValue`, `closeTerminal`, `completeMcpSignIn`, `completeStaged`, `Connection`, `createMcpAuthProvider`, `crossed`, `crossedReport`, `FileError`, `FileSyncStateStore`, `FileSystemSyncRemote`, `findEnvKeys`, `FlushScheduler`, `forgetHostKey`, `Gives`, `givesTo`, `hashToken`, `isJsonValue`, `LinkOpened`, `listenForLoopbackSignIn`, `listTerminals`, `loadProvider`, `LocalExecutionEnv`, `LOG_START`, `makeThing`, `makeWorkspace`, `matchesHash`, `McpAuthRequiredError`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `McpOAuthAuthorizationRequiredError`, `McpSessionExpiredError`, `McpSignInCancelledError`, `McpTimeoutError`, `NEW_AGENTS`, `newToken`, `NodeExecutionEnv`, `OAuthError`, `OneThing`, `openNodeSqliteDatabase`, `openProcess`, `openTerminal`, `OwnerAccess`, `parseWwwAuthenticate`, `People`, `PersonsRemoved`, `piEnvDaemons`, `processLock`, `pullSession`, `Redeemed`, `RefusalReason`, `RemoteExecutionEnv`, `runsAll`, `sameStart`, `scanHostKey`, `serveMarks`, `ServerCommands`, `ServerRuntime`, `serveSelections`, `serveThingReferences`, `SessionAccess`, `setRowFacts`, `SignedOutPageScripts`, `Spent`, `sshArguments`, `sshConnection`, `stagedDir`, `startMcpSignIn`, `startSetOf`, `STATELESS_PROTOCOL_VERSION`, `StdioTransport`, `StreamableHttpTransport`, `SYNC_PROTOCOL`, `thingAs`, `ThingCleanups`, `thingIdFor`, `thingInterface`, `ThingInterfaces`, `ThingKinds`, `ThingRecordRow`, `ThingRecords`, `Things`, `thingServer`, `uncrossed`, `uncrossedReport`, `uploadSession`, `waitForLoopbackSignIn`, `WebSocket`, `workerControl`, `workerMessage`, `WorkerRunners`, `WorkerRunnerWraps`, `WorkspaceKindOf`, `workspaceServer`. |
 | `/v1/worker` | worker only: the worker's process values (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), `chord` and `hold` (a tool's Chord scope, section 6), `admitBySessionAccess`, `loadProvider`, `piEnvDaemons`. Re-exported: Durable's and pi-ai's roots whole with Durable's store storage, environments, image fitting and code mode, pi-codemode's sandbox, pi-env's client, pi-mcp's tool helpers, its client over a program's pipes (the stdio servers of `mcp.json` files) and its check of an `mcpServers` entry, Chord's sync uploads. Its own names: `admitBySessionAccess`, `chord`, `CODEMODE_TOOL_NAME`, `CodemodeSandbox`, `Connection`, `createCodemodeExtension`, `createCodingTools`, `createFitImagesExtension`, `createMcpResultSchema`, `createMcpToolName`, `FileSyncStateStore`, `fitImages`, `FlushScheduler`, `hold`, `imageLimits`, `isMcpServerOverride`, `loadProvider`, `LocalExecutionEnv`, `McpClient`, `McpConnectionClosedError`, `McpError`, `McpHttpError`, `McpInitializeRejectedError`, `mcpServerSummary`, `McpSessionExpiredError`, `McpTimeoutError`, `namespacesOf`, `NodeExecutionEnv`, `normalizeMcpInputSchema`, `openProcess`, `piEnvDaemons`, `PipeTransport`, `RemoteExecutionEnv`, `sshConnection`, `STATELESS_PROTOCOL_VERSION`, `StoreStorage`, `toCodemodeIdentifier`, `toMcpModelContent`, `uploadSession`, `validateMcpServerConfig`, `withChordHost`, `WorkerBusy`, `WorkerRuntime`. |
 | `/v1/web` | page only: the page's slot (`PageRoot`), component tokens (`plugin(...).component`, `Components`, `useComponent`), named contexts (`namedContext`: one context per name, whichever copy of a contract asks), the page's address (`Route`, `useRoute`, `targetPath`, `navigate`, `ViewRoute`, ...), the things layer's page side (`thingPage`, `workspacePage`, `appView` with `frame`, the view host, the hooks, the row components and sheets of section 18), sheets, popups, the viewport and the icon set. Re-exported: Chord's React bindings whole, React DOM's `createPortal`, the transcript's message types and Durable's client-side transcript (types). Its own names (icons left out: `ActionRow`, `AddThing`, `AppCannotShow`, `appNamed`, `appOfMove`, `Apps`, `appView`, `CheckRow`, `ChoiceList`, `ChoiceRow`, `componentOf`, `Components`, `ConfirmSheet`, `ConversationTranscript`, `createPortal`, `ErrorLine`, `EVERY_MANAGE`, `FromLabel`, `groupRows`, `groupView`, `headingOf`, `HereRows`, `homePath`, `HostedView`, `InHostedView`, `InputRow`, `interfaceHeading`, `InterfaceHeadings`, `interfaceViews`, `Invite`, `kindGrouping`, `KindMake`, `LinkBase`, `locatedThing`, `MakeElsewhere`, `ManageDialog`, `messageOf`, `MoveDialog`, `MovedNotice`, `moveOption`, `MoveOptions`, `namedContext`, `navigate`, `NotAvailable`, `overrideStateOf`, `PageConnection`, `pageHold`, `PageHolds`, `PageRoot`, `PageView`, `PersonDetails`, `PersonName`, `personView`, `PickerShell`, `PickRow`, `PiMark`, `PiSettings`, `plugin`, `pluginTitle`, `PluginTitles`, `PrivateChoice`, `Recommended`, `recommendedAt`, `redirect`, `RowHeading`, `RowList`, `RowNote`, `RowSheet`, `SearchField`, `Settings`, `Share`, `SheetFrame`, `SwitchRow`, `targetPath`, `TextRow`, `thingFaceOf`, `thingHoldOf`, `thingPage`, `ThingPages`, `ThingPart`, `ThingTitle`, `TitleRow`, `useAction`, `useAgentName`, `useAgentsPicker`, `useAllGroups`, `useAllInviteLinks`, `useAllPeople`, `useArchived`, `useComponent`, `useDialog`, `useDrawingApp`, `useErrorText`, `useHeld`, `useHeldAll`, `useHeldOutcome`, `useHostedRoute`, `useHostedView`, `useInviteLinks`, `useKindGrouping`, `useKindHeading`, `useKindIcon`, `useLinkHref`, `useLocate`, `useMakeIn`, `useMakeState`, `useManagedThings`, `useMe`, `useMessageText`, `useMove`, `useMoveDrop`, `useNames`, `useNarrowViewport`, `useOpensWith`, `useOpenThing`, `useOverriddenStart`, `usePageView`, `usePathRows`, `usePeople`, `usePerson`, `usePicker`, `usePlaceAt`, `usePopup`, `useRolePlaces`, `useRoute`, `useScreenId`, `useSelection`, `useSheet`, `useThing`, `useThingAs`, `useThingFaces`, `useThingHold`, `useThings`, `useViewChoices`, `useViewHost`, `useViewOrder`, `useWorkspace`, `useWorkspaceDrag`, `useWorkspaceIf`, `ValueRow`, `ViewHostProvider`, `workspaceFaceOf`, `workspacePage`, `WorkspacePages`, `WorkspaceTitle`, `workspaceView`. |
 | `/v1/testing` | a plugin's tests (tests never reload, so this entry may run built-in plugins' code): `testPlugin`, `testServer`, `workerScripts`, `testHarness`, `testModelProvider` with `TEST_MODEL_PROVIDER`, `person`, `owner`, `openPage` with `Browser`, `ids`, `within` (a named wait), a kind's server tier (`kindServer` with `refused`, `runTool`, `toolNames`), the things layer as server code (`thingsStore`: `TestThings` and its rows), a page test's world (`pageWorld`), the places test plugin (`Place`, `TEST_PLACES`), another plugin's facet built as a Pi builds it (`pluginFacet`, `builtInPlugin`), and the contract test kits of the interfaces plugins implement (`machineConnectorCases`, `modelProviderCases`, `vaultBackendCases`: cases a plugin's test runs against its own implementation). Its own names: `Browser`, `BROWSER_SKIP`, `builtInPlugin`, `callAnswer`, `DESKTOP`, `ids`, `kindServer`, `machineConnectorCases`, `modelProviderCases`, `openPage`, `owner`, `pageWorld`, `person`, `PHONE`, `Place`, `pluginFacet`, `refused`, `ROOT_CONVERSATION`, `runTool`, `SHOTS`, `TEST_MODEL_PROVIDER`, `TEST_PLACES`, `testHarness`, `testModelProvider`, `testPlugin`, `testServer`, `thingsStore`, `toolNames`, `vaultBackendCases`, `within`, `workerScripts`. |
@@ -657,6 +657,14 @@ thingServer(host, NotesKind, {
   safe to repeat, its kind's `deleted` running as for any delete; `rename({ thing, name })`; `nameOf({ thing })`,
   `null` once gone), and makes one for the machine's owner (`owner({})`, the owner's `PersonId`, as `by`). Trusted,
   server code only (`Things` version 2; approved by the owner, 2026-12-09, a change of the frozen things layer).
+- **Things kept by server code keep their id:** `makeThing(things, Kind, { …, key }, ctx)` derives the thing's id from
+  `key` (`thingIdFor(pi, Kind, key)`, `/v1/server`: a UUIDv5 of Pi's id, the kind's name and the key), so a thing a
+  plugin deletes and makes again (a switch off and on, a machine gone from a listing and back) comes back under the same
+  id, and every stored choice naming it (a model choice's `provider`, a location's machine) works again. A live thing of
+  the id is answered and nothing is made; an archived one refuses (`keptArchived`); a make waits until the id's earlier
+  `making`, `made` and `retire` runs settled, so never await one inside the same thing's `deleted`. Grants and
+  placement go with a delete as always. Only `Things.make` takes a key, never a make over the wire (`Things` version
+  5; Mario's yes, 2026-12-11). Things people make keep random ids.
 - **Store writes need no gone check:** the things layer removes what a late write leaves (section 22). Background
   work only updates rows that still exist.
 - **Shared connections stay shared** (a machine's host, a provider's catalog loop): in the plugin's store or a
@@ -1705,8 +1713,8 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   of the system pi-env detects on the host (`piEnvDaemons().for(system)`); its worker entry makes the worker's own
   connection from `SshTargets { workspace, machine }`, admitted for the session's agent with Work there, and replaces it
   when the target changed (an address, a route, a master, or its revision, raised by each change of trust or sign-in).
-- **The Radius machine** (`pi.radius.machine`, the Radius plugin; version 1, ERNDL-1560, ERNDL-721): a machine
-  running `pi-env agent`, enrolled with the Radius this Pi is signed in to (`RadiusAccess`, `/v1/server/radius`) and reached
+- **The Radius machine** (`pi.radius.machine`, the Radius plugin; version 1, ERNDL-1560, ERNDL-721): a machine running
+  `pi-env agent`, enrolled with the Radius this Pi is signed in to (`RadiusAccess`, `/v1/server/radius`) and reached
   through it. It has no make: the plugin's sync makes them. While the Pi is signed in and the sync is on (the Radius
   thing's switch, on until an owner turns it off), the server lists the owner's machines at Radius (at the sign-in,
   about once a minute, right after an enrollment or a removal) and makes one in Pi for each machine new at Radius (by
@@ -1714,7 +1722,9 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   unless it was renamed in Pi since. Signed out, or with the sync off, nothing in Pi changes; a sign-in to another
   organization leaves the first one's. A thing deleted by hand isn't made again until an owner adds it back from the
   Radius thing's Settings, which list the machines with their state and where each is in Pi, and offer "Add a machine"
-  (a one-time code with the `sh` and PowerShell install commands). Edit gives `machine` (its Radius id) and `problem`
+  (a one-time code with the `sh` and PowerShell install commands). A machine's thing is made with its Radius server id
+  as its key (section 4, "Things kept by server code keep their id"): made again (back in the listing, added back), it
+  has the same id, and sessions working on it keep their location. Edit gives `machine` (its Radius id) and `problem`
   (each channel's last outcome, whatever the keeper's status: in plain words, a status or fixed reason as details, never
   Radius's body). The owners' `RadiusMachines` lists their machines (kind `env`), enrolls one and removes one at Radius
   (with the sync on, its thing goes too); deleting the thing leaves the machine enrolled. Every channel
@@ -1873,6 +1883,19 @@ page shows the sign-in with `SignInForm` (`/v1/web/auth`; `forThing` starts it t
 order wins a flow, so a plugin adds its own or stands in for a built-in kind's (a test's scripted flow,
 `test/plugins/flows-probe`). A flow that throws ends the attempt with its error's text as the person's message
 ("The sign-in failed." when it has none).
+
+`saveSignInCredential` (`/v1/server/auth`) takes a finished attempt and writes a candidate credential through Secrets.
+The consumer must first authorize the destination. For Connect before Make, keep the attempt ID and call the helper
+from the authorized `making` hook with the Thing ID it receives. Secrets accepts that pending make, not a destination
+that doesn't exist yet. Calling earlier can spend the attempt without saving it.
+
+The caller names the person, expected flow, and whether the attempt was unbound (a model provider Make or Manage) or
+bound to the destination Thing (managed MCP's Edit). A mismatch writes nothing and leaves the attempt alone. A trusted
+server callback prepares the JSON to vault and the non-secret facts needed for selection. The helper returns the opaque
+token, those facts, and the held login source, not the plaintext. Once taken, the attempt is spent even if the write
+fails. The consumer still checks its own rules when committing the selection (for example, MCP's address must still
+match), cleans up unselected tokens, and handles refresh. A failed call is not always a refused selection: the writer
+reconciles interrupted writes against the token it actually selected.
 
 `OAuthReturnReceiver` (`/v1/server/auth`) holds pending browser returns for the server. It matches a reply by state
 and exact return origin and path, and delivers it once. The consumer serves its own callback route, exchanges the
@@ -2649,8 +2672,13 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   then `A.addAgent` (one write: the name and the first choices, each checked as its own method checks it; agents only;
   a refusal aborts the anchor, its conversation and carrier with it); once the worker applied them, the task is
   submitted (by the call, and by the carrier: one request id, admitted once, so a restart in between still delivers
-  it; a script's waiting spawn leaves it to the carrier). A model the worker's models don't have is refused before anything (a subagent never runs on
-  another model than the one asked for), at `configure` too. A spawn cut off before A's row leaves an anchor no row
+  it; a script's waiting spawn leaves it to the carrier). A model the session's model providers don't offer is refused
+  by `addAgent` (at `configure`, by `setModel`): "model … is not offered to session …". One they offer that the session
+  hasn't used yet needs nothing more: once A's row names it, the worker fetches its definition, as for any model its
+  settings name, and readiness waits for it. A subagent never runs on another model than the one asked for: a model
+  still missing on the worker once it is ready (a kind without request code there) is never submitted; the spawn
+  answers "It never ran: … the task was not sent." and the carrier reports it, as after a restart. A spawn cut off
+  before A's row leaves an anchor no row
   names: the worker ends it, its carrier with it, when the harness opens. Names are unique among the subagents not
   archived (A's `addAgent` refuses a name one of those holds; a restore of an archived one whose name another took
   is refused too).
@@ -3054,7 +3082,7 @@ action.run((ctx) => change.renameGroup({ name: "Children" }, ctx));
 action.run((ctx) => share.removeGroup({ group: kids }, ctx));    // on the managing workspace (Family's Share)
 
 // a person as themself and the owners hold them: info { person, name, owner }, groups listOf({ group, name,
-// managedBy, source })
+// managedBy, home, source })
 const leoHeld = usePerson(leo, { follow: ["groups"] });             // useHeld(Person, { person: leo }) while live
 const rename = leoHeld && withTicks(leoHeld, "rename");             // Leo's own reference only
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
@@ -3088,7 +3116,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   shape, one row per source that put the person in, whole: a group is at most an organization's size) for those who may
   see them, and for its manager, each given by the tick `change`: `addMember({ person })`, `removeMember({ person })`
   and `renameGroup({ name })` (1 to 200 characters as sent; the page trims); `removeMember` takes every row of the
-  person's but a provider's (`takenByRemoveMember`, the same rule the group page offers Remove by). A group goes with
+  person's but a provider's and a thing's (`takenByRemoveMember`, the same rule the group page offers Remove by). Each
+  is checked again at the write's turn: the manager check and the group's row (`addMember` also the picker offering the
+  person), so a manager who lost Share between the call and the write is refused and nothing changes. A group goes with
   its manager too (a workspace-managed group with its workspace). Its admission follows the World's group view
   (`GroupAccess`), one judgement for every principal (`AccessRules.groupAccess`, which `Locate`'s route through a group
   uses too, section 14): `change` for the server and its manager, `see` for a member, an owner or one it is present for
@@ -3099,8 +3129,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   and fails nothing. A rename decides nobody's access: as a person's, the World patches the group's label by key in
   every list and `Locate` showing it, and `Person.groups` follows the row as live queries do.
 - **`Person { person }`** (`/v1`, `usePerson` on the page) is what the person themself and the owners hold of a person:
-  `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, source }`,
-  the group's id, name and manager, one row per source, whole), and `renamePerson({ name })` (1 to 200 characters as
+  `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, home,
+  source }`, the group's id, name, manager and home (its managing workspace, else Pi's id: where its page opens,
+  section 14, `Locate`'s `"group"`; Pi's id comes with the row, as a member present nowhere could read it nowhere
+  else), one row per source, whole), and `renamePerson({ name })` (1 to 200 characters as
   sent; the page trims) behind the tick `rename`, granted to the person themself only. Owners hold it without `rename`;
   anyone else, a session's agent and the server are denied; a removed person denies every holder. A person renames only
   themself (no one renames another person in this rework; an owner removes a person or ends their sign-ins through
@@ -3114,14 +3146,20 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `groupView`; another plugin's view of persons or groups registered first in plugin order comes first). A person's
   page: their row from the workspace (name, their role and where it comes from, the group they are here through, "Owner"
   for an owner, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name
-  with Rename for themself, their groups with who manages each and how they came in), on their own page a link to `/me`.
+  with Rename for themself, their groups with who manages each and how they came in, each opening the group's page at
+  its home), on their own page a link to `/me`.
   A group's page: its row (name, from, who manages it), its members (one row per person, each name opening their page
-  through the view host), Remove and Add member (the people picker's persons, one pick at a time) for its manager; for
+  through the view host where `Locate` places them from there), Remove and Add member (the people picker's persons, one pick at a time) for its manager; for
   its manager too, its name renamed in place, Invite link (Share's invite sheet at the place that invites into it, the
   managing workspace or, for a people-managed group, the place it is seen from, with the group and its role there chosen
-  to begin with) with that place's open links joining the group under it (each with Revoke), and Delete… under Manage,
-  asking first, then the Settings of the place it was seen from; a reader the group's row shows to but its admission
-  refuses reads that they can't see its members. `/me` shows `PersonDetails` above the sign-ins, its heading marked
+  to begin with) with that place's open links joining the group under it (each with Revoke), Used in (its role at the
+  place it is seen from, a pick for a Share holder there; "No role" at its home without one, a normal state; left out
+  for a reader not present there), and Delete… under Manage, asking first, then the Settings of the place it was seen
+  from; a reader the group's row shows to but its admission refuses reads that they can't see its members. **Every
+  group's page opens at its home** (`/w/<path>/g/<group>` at its managing workspace, or at Pi for a group the people, a
+  sign-in provider or a plugin manage; read-only where p4 can't change it) for its manager, its members and the owners,
+  with a role anywhere or not (section 14, `Locate`'s `"group"`): Make group, All groups and a person's groups open it
+  there; from a place where it has a role it opens as that place's people row, as before. `/me` shows `PersonDetails` above the sign-ins, its heading marked
   "Owner" for an owner. Share's person and group names open their pages.
 - **Groups** are managed by `people` (the owners), a workspace, a sign-in provider or a plugin. One manager check
   decides every change of members, direct or through an invite: for a workspace-managed group, Share (Admin) in that
@@ -3723,8 +3761,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   what it would have without its row here ("Use inherited (Editor from P)"); `whenPrivate` what it would keep were the
   workspace Private (the same walk with rows from above stopping there: `none` for those Private's switch says stop
   coming in; `null` on a thing's list, where Private isn't offered); `opens` whether the party's page opens for the
-  reader from here (`Locate`'s rule: a row of its own on the path, or a person seen through a group whose members the
-  reader may see; never a session's agents); `by` who set the row that decides (`ShareBy`: its setter, `ShareSetter`: a
+  reader from here (`Locate`'s rule: a row of its own on the path, a person seen through a group whose members the
+  reader may see, or a group at its home for its manager, a member or an owner; never a session's agents); `by` who set the row that decides (`ShareBy`: its setter, `ShareSetter`: a
   person, a session's agents, the system as the owner flag, a maker or a session's own agents, a plugin, or someone
   since removed; or, for a row an invite link wrote, `{ kind: "link", maker }`, the link and the setter who made it),
   under the hidden-names rule. Names under the hidden-names rule: an agent the reader may not name has `name: ""` and
@@ -3756,9 +3794,10 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     }`, `present: false` for an inert ancestor (one the caller isn't present in), named all the same (workspace names on
     a reader's own paths, section 8); the caller is present at least at `workspace`, but for a thing they are let in on
     by a row on it alone (an invite to the thing): located at the workspace it lives in only, every row of its path
-    inert as they are; `under`, when given, must be a present row of it (else denied); O(depth), keyed reads of the
-    World's lines. It is what an address names (section 21: a path that isn't it is not available) and what an app gets
-    (`usePathRows`);
+    inert as they are; and for a group at its home (`"group"` below), whose rows are inert where they aren't present (a
+    member present nowhere there); `under`, when given, must be a present row of it (else denied); O(depth), keyed
+    reads of the World's lines. It is what an address names (section 21: a path that isn't it is not available) and
+    what an app gets (`usePathRows`);
   - `placement` `"here" | "above" | "hidden"` with `row` the thing's management row (`ManagedRow`;
     hidden only for Hide holders, a bare row only in the management listing's terms); `"people"` with the person's or
     group's `usePeople` row as seen from `workspace`, and `through`: `null` for a party present there by its own row,
@@ -3769,8 +3808,17 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     has its row (of several such groups, the one with the nearest row, then by key), that group's role and setter, and
     the person's own `rowHere` (false), `inherited`, `whenPrivate` and `opens`, so a group's page opens its members'
     pages; it follows live (leaving the group, the group's row unset or set to None, turns it `denied`). It costs
-    O(groups × depth). `"workspace"` (no thing, person or group asked) with the
-    workspace's own `PathRow` (the path's last).
+    O(groups × depth). `"group"` with the group's own info (`{ group, name, managedBy }`, as `Group` has it) where a
+    group has no people row there for the caller (no row of its own on the path, a None row, or the caller not
+    present there) and `workspace` is its **home**: its managing workspace, or Pi for a group the people, a sign-in
+    provider or a plugin manage. Every group's page opens there, a role anywhere or not (made without one, its last
+    role taken away, the place it had it in deleted), for whoever its admission lets see it as its manager, a member
+    or an owner (`AccessRules.groupAccess` with no meeting; one who sees it only by being present where it is present
+    reaches it from that place's people list), the path's rows inert where the caller isn't present (a member at its
+    home); "no role here" is a normal state, nothing missing. It follows live: a row there turns it `"people"`, a None
+    row or none back to `"group"`, a rename patches it, the group's removal or the caller's leaving it (as manager or
+    member) turns it `denied`. `"workspace"` (no thing, person or group asked) with the workspace's own `PathRow` (the
+    path's last).
   It follows live: a revoke turns it `denied`; a rename of any workspace on the path, inert ones too, or a presence
   change at one, reaches the answer.
 - **The management listing.** Problem: a manager must hide, delete or share things they aren't let in on (one with their
@@ -4069,22 +4117,24 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
   only to construct request-scoped authorization; no stored credential, token, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
-- **The Pi's Radius sign-in** (the Radius plugin, ERNDL-721): one per Pi, the owner's, held by the Radius thing
-  seeded in Pi (`pi.radius.account`, fixed there; Manage an Admin's, signing in and out an owner's). A device code at
-  Radius's OAuth (`pi-gateway`, `gateway offline_access`); the credential is that thing's secret, read only to refresh
-  (one refresh at a time, the rotated one saved through the server's host), removed at sign-out. Server code uses it
-  through `RadiusAccess` (`/v1/server/radius`, section 19); the commands `radius-status`, `radius-login`, `radius-logout` are
+- **The Pi's Radius sign-in** (the Radius plugin, ERNDL-721): one per Pi, the owner's, held by the Radius thing seeded
+  in Pi (`pi.radius.account`, fixed there; Manage an Admin's, signing in and out an owner's). A device code at Radius's
+  OAuth (`pi-gateway`, `gateway offline_access`); the credential is that thing's secret, read only to refresh (one
+  refresh at a time, the rotated one saved through the server's host), removed at sign-out. Server code uses it through
+  `RadiusAccess` (`/v1/server/radius`, section 19); the commands `radius-status`, `radius-login`, `radius-logout` are
   `ServerCommands`. While the Pi is signed in and the Radius thing's switch "Add Radius models to Pi" is on (it is until
   an owner turns it off), the plugin keeps exactly one Radius model provider (`pi.radius.model-provider`) in Pi, made by
-  the owner and named "Radius": at a sign-in, when the switch is turned on, and at the start when it is missing. Turned
-  off, the plugin deletes the one it made; deleted by hand, the switch turns off and it isn't made again; signed out, it
-  stays. A provider an owner made by hand is left alone. The same way, while its second switch "Add Radius tools to
-  Pi" is on (it is until an owner turns it off), the plugin keeps exactly one MCP server in Pi (the mcp plugin's kind),
-  named "radius", made by the plugin at the gateway's `/mcp`, signed in through the plugin's sign-in source
-  (`McpSignInSources`, `/v1/server/mcp`: the Pi's Radius sign-in, its token fresh at each request, for that address only;
-  only the source's maker makes such a server, and nobody changes its address or signs it in otherwise). Agents get
-  its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so every session there by
-  default; its Share narrows it.
+  the owner and named "Radius models": at a sign-in, when the switch is turned on, and at the start when it is missing.
+  Turned off, the plugin deletes the one it made; deleted by hand, the switch turns off and it isn't made again; signed
+  out, it stays. It is made with the key `models` (section 4, "Things kept by server code keep their id"): on again, it
+  comes back under the same id, and every model choice naming it works again. A provider an owner made by hand is left
+  alone. The same way, while its second switch "Add Radius tools to Pi" is on (it is until an owner turns it off), the
+  plugin keeps exactly one MCP server in Pi (the mcp plugin's kind), named "radius", made by the plugin at the gateway's
+  `/mcp` with the key `pi.radius.mcp` (the kind is the mcp plugin's, so the key names the plugin), signed in through the
+  plugin's sign-in source (`McpSignInSources`, `/v1/server/mcp`: the Pi's Radius sign-in, its token fresh at each
+  request, for that address only; only the source's maker makes such a server, and nobody changes its address or signs
+  it in otherwise). Agents get its tools as any MCP server's (`mcp__radius__<tool>`), through Use where it lives: Pi, so
+  every session there by default; its Share narrows it.
 - **This Pi through Radius** (the Radius plugin, `remote.ts`, ERNDL-721): the Radius thing's switch "Register this Pi
   with Radius" (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
   keeps, while the Pi is signed in, one host link to Radius's relay (`wss://<gateway>/v1/servers/<server id>/connect`,
@@ -5305,7 +5355,7 @@ if (route.value.kind === "settings" && (focus === null || focus.kind === "worksp
   return <SettingsScreen key={level} level={level} />;                // level: the focus, the root at the start
 if (focus === null) return <Start root={root} />;
 if (focus.kind === "workspace" && sessionFocus)     // the frame reads its area's focused view from the app's route
-  return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} />;
+  return <RoutedSessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} />;
 return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
 // coding/rail-row-view.tsx: "+" on a level row, the add sheet there; a session's pick opens the start screen at the
@@ -5626,7 +5676,8 @@ every piece, Back must step back through them, and the address pasted into anoth
 ```
 
 - **The path** is every workspace id from Pi down to the target's workspace, inert ancestors included (ids aren't
-  secret, section 8). After it the base reads `t`, `p`, `g`, `settings` and `-`; ids are never one of them.
+  secret, section 8). A group's address names a workspace whose people list shows it, or its home (its managing
+  workspace, else Pi: section 14, `Locate`'s `"group"`). After it the base reads `t`, `p`, `g`, `settings` and `-`; ids are never one of them.
 - **A path that isn't the target's real path for this reader** (`Locate`'s path rows, section 14) is "Not available",
   naming nothing, exactly as a denied target: `/w/<deploy-fix>` alone is such a path. It is never rewritten, and no old
   link is honoured. Code holding only ids (a tool card, an inbox item, a notification) resolves the
