@@ -1,6 +1,4 @@
-// The mcp plugin's texts people see: the MCP server's title and ticks, its Make form and Settings part with its
-// sign-in, what its connection's status and problems say, and the refusals a person can cause. Imported by the contract and by every
-// facet that renders.
+// The mcp plugin's texts people see. Imported by the contract and by every facet that renders.
 
 import { mcpPlugin } from "./plugin.ts";
 
@@ -26,7 +24,7 @@ export const messages = mcpPlugin.messages({
 			"Pi starts the program on This device, as the account Pi runs as, and talks to it over its input and output.",
 		missingUrl: "Enter the server's address (http:// or https://).",
 		missingCommand: "Enter the command that starts the server.",
-		badFolder: "The folder is a full path, starting with /.",
+		badFolder: "The folder is a full path, starting with / (or a drive, C:\\, on Windows).",
 		save: "Save",
 		reconnect: "Reconnect",
 		tools: "Tools",
@@ -52,7 +50,6 @@ export const messages = mcpPlugin.messages({
 		signInAgainNeeded: "The server needs you to sign in again.",
 		signInBrowser: "Sign in in the browser",
 		signInLoopback: "Use a local return address instead",
-		signInStartFailed: "Pi couldn't start signing in. Try again or use a local return address.",
 		signInAction: "Sign in",
 		signInAgainAction: "Sign in again",
 		signOut: "Sign out",

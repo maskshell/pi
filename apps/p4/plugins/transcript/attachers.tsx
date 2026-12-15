@@ -1,8 +1,7 @@
-// The composer's `attach` parts (`ComposerParts`, target §18): each part's component rendered while the composer
-// shows, reporting how files attach where it writes; the composer attaches with the first part, in plugin order, that
-// reports one, and with none it takes no files (a paste of a file stays the browser's, Attach is not shown).
+// The composer's `attach` parts (`ComposerParts`, target §18): each part's component rendered while the composer shows.
+// The composer attaches with the first part, in plugin order, that reports how; with none it takes no files.
 
-import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { type Attach, type AttacherProps, type ComposerPart, ComposerParts } from "./contract.web.ts";
@@ -10,9 +9,13 @@ import { type Attach, type AttacherProps, type ComposerPart, ComposerParts } fro
 /** An `attach` entry of `ComposerParts`. */
 type AttachPart = Extract<ComposerPart, { readonly slot: "attach" }>;
 
-/** Renders every `attach` part where the composer writes; `onAttach` gets the first one's report (or `undefined`). */
+/**
+ * Renders every `attach` part where the composer writes, for its own place (`scope`); `onAttach` gets the first one's
+ * report (or `undefined`).
+ */
 export const Attachers = memo(function Attachers(props: {
 	readonly where: MentionWhere;
+	readonly scope: MentionScope;
 	readonly onAttach: (attach: Attach | undefined) => void;
 }) {
 	const parts = useRegistry(ComposerParts);
@@ -38,7 +41,7 @@ export const Attachers = memo(function Attachers(props: {
 	const { onAttach } = props;
 	useEffect(() => onAttach(attach), [attach, onAttach]);
 	return attachers.map(({ part, attacher: Attacher }) => (
-		<Reporting Attacher={Attacher} key={part} part={part} report={report} where={props.where} />
+		<Reporting Attacher={Attacher} key={part} part={part} report={report} scope={props.scope} where={props.where} />
 	));
 });
 
@@ -48,6 +51,7 @@ const NONE: ReadonlyMap<string, Attach> = new Map();
 function Reporting(props: {
 	readonly part: string;
 	readonly where: MentionWhere;
+	readonly scope: MentionScope;
 	readonly Attacher: AttachPart["attacher"];
 	readonly report: (part: string, attach: Attach | undefined) => void;
 }) {
@@ -55,5 +59,5 @@ function Reporting(props: {
 	const bound = useCallback<AttacherProps["report"]>((attach) => report(part, attach), [part, report]);
 	// A part gone (a reload without it) takes its report with it.
 	useEffect(() => () => report(part, undefined), [part, report]);
-	return <Attacher report={bound} where={props.where} />;
+	return <Attacher report={bound} scope={props.scope} where={props.where} />;
 }

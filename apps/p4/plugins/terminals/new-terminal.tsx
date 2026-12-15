@@ -1,11 +1,8 @@
-// New at the top of the pane's list: + opens a terminal where the session works (its tooltip says where), and, when the
-// person may use another machine, its chevron's menu offers every place a terminal may open (`NewItems`: where the
-// session works, then each other machine's home), as a phone's switcher's menu does. The empty pane's "On another machine…" offers the
-// other machines alone (`MachineItems`).
+// New at the top of the Terminals pane's list: + opens a terminal where the session works; when the person may use
+// another machine, its menu offers every place a terminal may open.
 
 import { Menu } from "@earendil-works/elanor-react";
 import { AddIcon, KeyboardArrowDownIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo } from "react";
 import { HOME_WORDS, type MachineRows, type PlaceWords, useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
@@ -23,7 +20,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 		<span className={styles.split}>
 			{controls.where.kind === "nowhere" || controls.where.kind === "failed" ? null : (
 				<PaneButton
-					data={{ ...PANE_OPENS, "data-terminals-new": "" }}
+					data={{ "data-terminals-new": "" }}
 					disabled={controls.where.kind === "loading" || controls.pending}
 					label={here === undefined ? t("newTerminal") : t("newTerminalAt", here.text)}
 					onClick={() => openHere(controls)}
@@ -36,7 +33,7 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 					<Menu.Trigger
 						render={
 							<PaneIconButton
-								data={{ ...PANE_OPENS, "data-terminals-new-on": "" }}
+								data={{ "data-terminals-new-on": "" }}
 								disabled={controls.pending}
 								label={t("newTerminalOn")}
 							/>

@@ -1,12 +1,6 @@
-// The MCP server's contract (`@earendil-works/p4/v1/mcp`): the kind `pi.mcp.server`, a Model Context Protocol server
-// Pi's server connects to, over HTTP (its address) or as a program it starts on This device and talks to over the
-// program's input and output (stdio). People make one at Editor (a stdio one only while they may use This device: it
-// runs code there, `mcp-server.ts`); Edit (people's) gives how it connects (`transport`), a new one (`setTransport`),
-// `reconnect`, and an HTTP server's sign-in (OAuth, `sign-in-flow.ts`): whether one is kept (`signedIn`), starting the
-// caller's (`startSignIn`), keeping their finished one (`signIn`) and dropping it (`signOut`). Read (everyone's,
-// Viewer) gives the connection's status, its problem when it fails, and the tools the server lists (their names and
-// descriptions); Use (the agents', Viewer) gives the tools' input schemas and `call`, a tool called on the server. A
-// make hands over the transport, never a secret. No view: opened anywhere, its Settings face shows its Settings part.
+// The MCP server's contract (`@earendil-works/p4/v1/mcp`): the kind `pi.mcp.server`, an MCP server Pi's server reaches.
+// A stdio one is made only while the maker may use This device: it runs code there. A make hands over the transport,
+// never a secret. No view: opened anywhere, its Settings face shows its Settings part.
 
 import {
 	arr,
@@ -24,6 +18,7 @@ import {
 	Problem,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	unknown,
 	viewer,
@@ -46,7 +41,8 @@ const Argument = str({ max: 4096, pattern: "^[^\\x00]*$" });
 
 /**
  * How Pi's server reaches an MCP server: over HTTP at `url` (Streamable HTTP), or by starting `command` with `args` on
- * This device in `folder` (its home folder without one), speaking over the program's input and output (`stdio`).
+ * This device in `folder` (its home folder without one; placed: This device's spelling), speaking over the program's
+ * input and output (`stdio`). As stored and answered; a request names it as `McpTransportInput`.
  */
 export const McpTransport = union([
 	obj({ kind: lit("http"), url: McpUrl }),
@@ -55,6 +51,15 @@ export const McpTransport = union([
 
 /** How Pi's server reaches an MCP server (see `McpTransport`). */
 export type McpTransport = Static<typeof McpTransport>;
+
+/** A transport as a request names it (`McpTransport`, a stdio folder as typed: the server places it on This device). */
+export const McpTransportInput = union([
+	obj({ kind: lit("http"), url: McpUrl }),
+	obj({ kind: lit("stdio"), command: Command, args: arr(Argument, { max: 256 }), folder: opt(TypedPath) }),
+]);
+
+/** A transport as a request names it (see `McpTransportInput`). */
+export type McpTransportInput = Static<typeof McpTransportInput>;
 
 /**
  * The connection's status: connecting (with the last problem while it tries again, `null` at first), connected, held
@@ -84,10 +89,10 @@ export const McpToolCall = obj({ tool: str({ min: 1, max: 1024 }), arguments: ma
  * What a make hands over: how the server is reached, and the sign-in source it reaches it with (`source`, a name in
  * `McpSignInSources`: only that source's plugin's server code makes one, at the source's address).
  */
-export const McpServerInput = obj({ transport: McpTransport, source: opt(str({ min: 1, max: 200 })) });
+export const McpServerInput = obj({ transport: McpTransportInput, source: opt(str({ min: 1, max: 200 })) });
 
 /** Version 1's make input: how the server is reached. */
-const McpServerInputV1 = obj({ transport: McpTransport });
+const McpServerInputV1 = obj({ transport: McpTransportInput });
 
 /** What a make hands over (see `McpServerInput`). */
 export type McpServerInput = Static<typeof McpServerInput>;
@@ -102,7 +107,7 @@ const McpServerV1 = mcpPlugin.thing("server", {
 		tools: arr(obj({ name: str(), title: str(), description: str(), inputSchema: unknown() })),
 	},
 	methods: {
-		setTransport: method(obj({ transport: McpTransport }), nul()),
+		setTransport: method(obj({ transport: McpTransportInput }), nul()),
 		reconnect: method(undefined, nul()),
 		call: method(McpToolCall, unknown()),
 	},

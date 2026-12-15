@@ -1,11 +1,9 @@
-// The transcript plugin's texts people see (decision 65): the session's own view, the list's edges and button, the
-// rows' words (markers, notices, the activity's summary and the generic card), the composer's texts and its figures
-// (context, cache hit rate, cost: `figures.tsx`), and when a message was written, in the reader's language.
+// The transcript plugin's texts people see, in the reader's language.
 
 import { formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";
 
-// Module constants: `formatTime` caches its formatter per language and options object (Ramiz's, 0aadb2233).
+// Module constants: `formatTime` caches its formatter per language and options object.
 /** A time of day, 24-hour, as Max's Message spec has it: 14:05. */
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
@@ -133,8 +131,12 @@ export const messages = transcriptPlugin.messages({
 		detailLevel: (level: number): string =>
 			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",
-		placeholder: "Message the agent…",
+		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
+		// Above the composer's field while some model is offered here and none is chosen.
+		noModelChosen: "No model is chosen",
+		// The action of the notice above the composer while no model answers: it opens the model picker.
+		chooseModel: "Choose model",
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",
 		send: "Send",
@@ -153,6 +155,9 @@ export const messages = transcriptPlugin.messages({
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		// Said after the words a type's own chip shows, which name it first: what it is.
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
 		unavailable: "Pi can't read this",
 		notRead: "Pi couldn't read this",
 		pasted: "Pasted",
@@ -186,6 +191,7 @@ export const messages = transcriptPlugin.messages({
 				.map((name) => `${name} is larger than ${limit}`)
 				.join(", and ")}.`,
 		dropFiles: "Drop files to attach",
+		dropMentions: "Drop to mention",
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
 		/**

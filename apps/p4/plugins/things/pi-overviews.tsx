@@ -24,23 +24,19 @@ import {
 	RowNote,
 	RowSheet,
 	SheetFrame,
-	useAllGroups,
-	useAllInviteLinks,
-	useAllPeople,
-	useDialog,
 	useLinks,
 	useMessages,
-	usePlaceAt,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllGroups, useAllInviteLinks, useAllPeople, useDialog, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
-import { PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
+import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
 export function AllPeopleRow() {
@@ -73,7 +69,8 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
 			<RowNote>{t("allPeopleLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noPeopleYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-people": "" }}>
 				{rows?.map((each) => (
@@ -81,7 +78,7 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 						key={each.person}
 						onOpen={() => setShown(each.person)}
 						row={each}
-						signIns={signIns.get(each.person)}
+						signIns={signInsOf(signIns, each.person)}
 					/>
 				))}
 			</RowList>
@@ -91,7 +88,7 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 					gone={listed.kind === "ready" && row === undefined}
 					onClose={() => setShown(undefined)}
 					row={row}
-					signIns={row === undefined ? undefined : signIns.get(row.person)}
+					signIns={row === undefined ? undefined : signInsOf(signIns, row.person)}
 				/>
 			)}
 		</SheetFrame>
@@ -105,14 +102,15 @@ function PersonRowView({
 	onOpen,
 }: {
 	readonly row: PiPersonRow;
-	readonly signIns: PersonSignIns | undefined;
+	/** `null`: none; `undefined`: not known (loading, refused). */
+	readonly signIns: PersonSignIns | null | undefined;
 	readonly onOpen: () => void;
 }) {
 	const { t } = useMessages(page);
 	const placeAt = usePlaceAt();
-	const [first] = row.roles;
+	const first = row.firstRole;
 	const roles =
-		first === undefined
+		first === null
 			? t("noRoles")
 			: t(
 					"rolesCount",
@@ -121,9 +119,10 @@ function PersonRowView({
 						first.role === "none" ? t("roleNone") : t(RUNG_WORD[first.role]),
 						placeAt(first.workspace, first.place),
 					),
-					row.roles.length,
+					row.roleCount,
 				);
-	const used = signIns === undefined ? t("noSignIns") : t("signInsCount", signIns.count);
+	const used =
+		signIns === null ? t("noSignIns") : signIns === undefined ? undefined : t("signInsCount", signIns.count);
 	const Icon = usePartyMark({ kind: "person", person: row.person }, row.name);
 	return (
 		<ValueRow
@@ -132,7 +131,9 @@ function PersonRowView({
 			label={
 				<span className={styles.lines}>
 					<span className={styles.name}>{row.name}</span>
-					<span className={styles.line}>{[row.owner ? t("owner") : roles, used].join(" · ")}</span>
+					<span className={styles.line}>
+						{[row.owner ? t("owner") : roles, ...(used === undefined ? [] : [used])].join(" · ")}
+					</span>
 				</span>
 			}
 			onChoose={onOpen}
@@ -152,7 +153,8 @@ function PersonSheet({
 }: {
 	readonly row: PiPersonRow | undefined;
 	readonly gone: boolean;
-	readonly signIns: PersonSignIns | undefined;
+	/** `null`: none; `undefined`: not known (loading, refused). */
+	readonly signIns: PersonSignIns | null | undefined;
 	readonly onClose: () => void;
 }) {
 	// The row's last value: the sheet closes itself once the person is gone, drawing it meanwhile.
@@ -172,7 +174,8 @@ function PersonSheetFrame({
 }: {
 	readonly shown: PiPersonRow;
 	readonly gone: boolean;
-	readonly signIns: PersonSignIns | undefined;
+	/** `null`: none; `undefined`: not known (loading, refused). */
+	readonly signIns: PersonSignIns | null | undefined;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -181,14 +184,15 @@ function PersonSheetFrame({
 		<RowSheet
 			data={{ "data-things-person-sheet": shown.person }}
 			Icon={Icon}
-			line={t(
-				"personSheetLine",
+			line={
 				shown.owner
-					? t("owner")
-					: signIns === undefined
-						? t("noSignIns")
-						: t("signInsLine", signIns.count, signIns.lastUsedAt),
-			)}
+					? t("personSheetLine", t("owner"))
+					: signIns === null
+						? t("personSheetLine", t("noSignIns"))
+						: signIns === undefined
+							? t("personView")
+							: t("personSheetLine", t("signInsLine", signIns.count, signIns.lastUsedAt))
+			}
 			note={shown.owner ? undefined : t("removeFromPiNote")}
 			onClose={onClose}
 			title={shown.name}
@@ -238,7 +242,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
 			<RowNote>{t("allGroupsLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-groups": "" }}>
 				{rows?.map((row) => (
@@ -288,14 +292,14 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
 			<RowNote>{t("allLinksLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
 			{places.map(({ place, workspace, links }) => (
 				<div data-things-all-links-place={workspace} key={workspace}>
 					<RowHeading>{place}</RowHeading>
 					<RowList>
 						{links.map((each) => (
-							<LinkRowView key={each.invite} link={each.link} onOpen={() => setShown(each.invite)} />
+							<LinkRowView key={each.invite} link={each.link} onOpen={setShown} />
 						))}
 					</RowList>
 				</div>

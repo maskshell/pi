@@ -1,11 +1,7 @@
-// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else. The data
-// directory's socket (`server.sock`, `local-socket.ts`) is taken first: it is the server's lock, and it answers the
-// command (what the server is, with its workers' pids, and the plugins' `ServerCommands`). Then the store, the host,
-// Chord's HTTP and plugins components, the route to session workers, the base's registries and the runner it uses (the
-// one runner with the plugins' wraps composed over it). A failed store (`storage_failed`) ends the server: the host
-// closed itself, so it closes and exits non-zero for the supervisor to start it again. The close releases the socket
-// last, after the store's close. The base's facet and the route's admission are exported for the test topology
-// (`test/topology.ts`).
+// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else.
+// `server.sock` is taken first: it is the server's lock; the close releases it last, after the store's close. A failed
+// store (`storage_failed`) ends the server: the host closed itself, so it exits non-zero for the supervisor to start it
+// again. The base's facet and the route's admission are exported for the test topology (`test/topology.ts`).
 
 import { mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -75,6 +71,7 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
 	HEAD_SIGNED_OUT,
@@ -138,6 +135,8 @@ export type ServerOptions = {
 	readonly onStop: (end: ServerEnd) => void;
 	/** Whether a supervisor runs this server, so the exit `onStop` makes for a `restart` starts it again. */
 	readonly supervised: boolean;
+	/** Where it fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`; `null`: none). */
+	readonly modelCatalogOrigin: string | null;
 	readonly onError: (error: ServerError) => void;
 };
 
@@ -217,7 +216,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		// Made now, so the plugin watcher watches a root nobody created yet (the user's): a plugin added later is seen.
-		for (const { path } of options.roots) await mkdir(path, { recursive: true });
+		// Private when made: a root others may write to is refused at the next open (`openCodeDir`), whatever the umask.
+		for (const { path } of options.roots) await mkdir(path, { recursive: true, mode: 0o700 });
 		const store = await openPrivateStore(join(dataDir, "server", "store.sqlite"), context);
 		closers.push((ctx) => store.close(ctx));
 		const listen = { host: "127.0.0.1", port: options.port };
@@ -394,6 +394,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			dataDir,
 			stateDir: dirs.state,
 			cacheDir: dirs.cache,
+			modelCatalogOrigin: options.modelCatalogOrigin,
 			home,
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,
@@ -458,8 +459,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 async function homeFolder(path: string): Promise<FolderPath> {
 	const real = await realpath(path);
 	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
-	// `realpath` answers a full path.
-	return real as FolderPath;
+	// This device's own realpath: the machine's spelling, minted as every placed folder is.
+	const home = mintedFolder(real);
+	if (!home.ok) throw new Error(`p4: the home ${path} can't be a folder of a location: ${home.why}`);
+	return home.value;
 }
 
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */

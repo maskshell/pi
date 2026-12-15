@@ -1,11 +1,6 @@
 // p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the base's names for a session's worker and the
-// packages it pins, one instance per worker (a plugin inlines none of them). The worker's process values
-// (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), both served by the base; Durable's and pi-ai's roots whole
-// with Durable's store storage, environments, image fitting and code mode (pi-codemode's worker sandbox), for the
-// harness plugin, which must share the worker's one Durable; pi-env's client and the daemons the base finds
-// (`piEnvDaemons`), pi-mcp's tool helpers; Chord's sync layer for uploads from a store's outbox; `chord` and `hold` (a
-// tool's Chord scope). Built-in plugins' worker contracts (the harness's `thingHarness`, `SessionObjects`,
-// `HarnessPlugins`, ...) are `@earendil-works/p4/v1/worker/<plugin>`.
+// packages it pins. One instance per worker, a plugin inlines none of them: the harness must share the worker's one
+// Durable.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
@@ -81,6 +76,9 @@ export {
 	validateMcpServerConfig,
 } from "@earendil-works/pi-mcp";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
+// The one placing of a typed folder by its machine's environment (the server's too: one mint), for a worker's make
+// whose input takes a placed folder (session defaults' location, through the agents' environment there).
+export { placedFolder } from "../../placed-folder.ts";
 export { loadProvider } from "./shared/providers.ts";
 export { admitBySessionAccess } from "./worker/admit-by-session-access.ts";
 export { chord, hold, withChordHost } from "./worker/chord-scope.ts";
@@ -126,10 +124,7 @@ export type WorkerRuntime = {
 	 * between always waits for it.
 	 */
 	atEnd(step: (context: Context) => Promise<void>): () => void;
-	/**
-	 * Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one.
-	 *
-	 */
+	/** Whether the worker is ending (`end` was called): it starts nothing new; its next session runs on a new one. */
 	readonly ending: boolean;
 };
 

@@ -1,23 +1,17 @@
-// A draft's files from this browser (Max's Composer spec, "Files"): each one attached (pasted, dropped, picked) goes
-// in as an upload chip at once and uploads at once through the composer's `Attach` (an `attach` part's), its progress
-// shown on its chip; once landed the chip becomes its file's mention, in place, so a send carries it as any mention.
-// A file over `ATTACH_MAX` is left out, said in one warning for all of them until closed or the next send. A failed
-// upload turns its chip negative and is said above the field (Retry tries every failed one again); removing its chip
-// (Backspace, an undo, a cut) cancels an upload under way. A send while files upload leaves the field at once and goes
-// once they landed (`sending`): until then it lives only in the page, as any send not yet answered; a failure puts it
-// back, its failed chip with it. A send holding a failed upload sends nothing. How each upload goes and the notices
-// are data in a page slot per person and draft beside the draft's own (`Uploads`), so an upload goes on while its
-// composer is away (another conversation shown, a pane closed) and lands into the draft; the uploads under way (the
-// file, its abort, the send waiting on it) are the running code's own, per slot part. After a reload of the plugin an
-// upload under way still lands into the draft and its chip shows how it went, but the new code can't cancel or retry
-// it: it never had its file (accepted: a reload is a developer's act). A send holding such a chip sends nothing, as one
-// holding a failed upload: the draft stays and a notice says to send once it landed or to remove it (never its name
-// sent as the file). A page load ends every upload, and the draft read back has no upload chips.
+// A draft's files from this browser (Max's Composer spec, "Files"): upload chips that become their files' mentions.
+// A send while files upload leaves the field at once and goes once they landed: until then it lives only in the page,
+// as any send not yet answered; a failure puts it back. A send holding a failed upload sends nothing.
+//
+// How each upload goes is data in a page slot per person and draft (`Uploads`), so an upload goes on while its
+// composer is away and lands into the draft; the file, its abort and the send waiting on it are the running code's
+// own. After a reload of the plugin an upload under way still lands, but the new code can't cancel or retry it: it
+// never had its file (accepted: a reload is a developer's act). A send holding such a chip sends nothing (never its
+// name sent as the file). A page load ends every upload.
 
 import type { PersonId } from "@earendil-works/p4/v1";
-import { type SlotHandle, type SlotValue, slotOf, useHost } from "@earendil-works/p4/v1/web";
+import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
-import type { Message, MessageChip, UploadChip } from "./chips.tsx";
+import { isUpload, type Message, type MessageChip, type UploadChip } from "./chips.tsx";
 import type { Attach } from "./contract.web.ts";
 import type { DraftStore } from "./draft.ts";
 import { transcriptPlugin } from "./plugin.ts";
@@ -48,7 +42,9 @@ export type Sending =
 	| { readonly kind: "ready" }
 	| { readonly kind: "failed" }
 	| { readonly kind: "stranded" }
-	/** `landed`: the message with its uploads as their mentions, or `undefined` once one failed (the send puts it back). */
+	/**
+	 * `landed`: the message with its uploads as their mentions, or `undefined` once one failed (the send puts it back).
+	 */
 	| { readonly kind: "waiting"; readonly landed: Promise<Message | undefined> };
 
 /** One draft's uploads (see the file's head), for `useSyncExternalStore`. */
@@ -81,10 +77,7 @@ export const ATTACH_MAX = 25 * 1024 * 1024;
 
 /** The uploads of `person`'s draft `draft`, over its store `store`: one per draft and running code. */
 export function useDraftUploads(person: PersonId, draft: string, store: DraftStore): DraftUploads {
-	// See `Uploads`: a part only ever holds an `UploadsData`, or nothing before its first upload.
-	const handle = slotOf(useHost(), Uploads, `${UPLOADS}:${person}:${draft}`) as unknown as SlotHandle<
-		UploadsData | undefined
-	>;
+	const handle = slotOf(useHost(), Uploads, `${UPLOADS}:${person}:${draft}`);
 	let uploads = made.get(handle);
 	if (uploads === undefined) {
 		uploads = draftUploads(handle, store);
@@ -95,12 +88,8 @@ export function useDraftUploads(person: PersonId, draft: string, store: DraftSto
 
 const UPLOADS = transcriptPlugin.id("uploads");
 
-/**
- * How every draft's uploads go, by person and draft key. A landed upload's mention is JSON (its subject a JSON value
- * its type's schema checked), which its `unknown` subject hides from TypeScript: the slot is typed as any data, and
- * read as `UploadsData`.
- */
-const Uploads = transcriptWeb.pageSlot<SlotValue>("uploads", { initial: undefined });
+/** How every draft's uploads go, by person and draft key. */
+const Uploads = transcriptWeb.pageSlot<UploadsData | undefined>("uploads", { initial: undefined });
 
 /** One draft's uploads as data: how each chip's upload goes, the files left out, and the notices they make. */
 type UploadsData = {
@@ -126,7 +115,9 @@ const NO_UPLOADS: UploadsData = { states: NO_STATES, leftOut: [], failedDismisse
 /** The uploads of the running code, by slot part: made again by new code after a reload of the plugin. */
 const made = new WeakMap<SlotHandle<UploadsData | undefined>, DraftUploads>();
 
-/** One upload under way: its chip, its file and how it is sent; `sending` while a send waits on it (out of the draft). */
+/**
+ * One upload under way: its chip, its file and how it is sent; `sending` while a send waits on it (out of the draft).
+ */
 type Job = {
 	readonly chip: UploadChip;
 	readonly file: File;
@@ -274,7 +265,10 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			() => {},
 		);
 	};
-	/** `message` with `sent`'s chips as their mentions once all landed, else `undefined` (their uploads back in the draft). */
+	/**
+	 * `message` with `sent`'s chips as their mentions once all landed, else `undefined` (their uploads back in the
+	 * draft).
+	 */
 	const landedOf = async (message: Message, sent: readonly Job[]): Promise<Message | undefined> => {
 		// A retry while waiting makes a new `settled`: wait until every job's current try settled.
 		for (;;) {
@@ -371,10 +365,6 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			return { kind: "waiting", landed: landedOf(message, sent) };
 		},
 	};
-}
-
-function isUpload(segment: Message[number]): boolean {
-	return typeof segment !== "string" && segment.kind === "upload";
 }
 
 const READY: Sending = { kind: "ready" };

@@ -1,8 +1,5 @@
-// A plugin's test's hosts (`/v1/testing`): `testPlugin`, one facet built as production builds it, on a host of its own
-// beside the base's facet; `testServer`, p4's real server in the test's process with the built-in plugins and the
-// plugins under test, its session workers as real processes, clients signed in as any principal the test names
-// (`identities.ts`: p4's base has no sign-in of its own); `workerScripts`, the worker scripts of a root's plugins as a
-// Pi builds them, what a runner's (or a wrap's) start and reload ship.
+// A plugin's test's hosts (`/v1/testing`): one facet on a host of its own, or p4's real server in the test's process.
+// Clients sign in as any principal the test names (`identities.ts`): p4's base has no sign-in of its own.
 
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -39,6 +36,7 @@ import {
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
+import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
 import { inOneDirectory, type PiDirs } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
@@ -188,14 +186,24 @@ function standInServer(
 
 /**
  * A `testPlugin`'s directories in its folder `own`: the state and cache directories apart from the data directory, so
- * a test tells them apart; the config is the data directory's, as with `--dir` (only the base reads it).
+ * a test tells them apart; the config and its plugin root are the data directory's, as with `--dir` (only the base
+ * reads them).
  */
 function testDirs(own: string): PiDirs {
 	const data = join(own, "data");
-	return { config: data, data, state: join(own, "state"), cache: join(own, "cache") };
+	return {
+		config: data,
+		plugins: [join(data, "plugins")],
+		data,
+		state: join(own, "state"),
+		cache: join(own, "cache"),
+	};
 }
 
-/** The base's facets of the server on the test's host (its own and the things layer's), with a runtime whose server does not listen. */
+/**
+ * The base's facets of the server on the test's host (its own and the things layer's), with a runtime whose server
+ * does not listen.
+ */
 function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, home: FolderPath, context: Context) {
 	const sessions = host.route(
 		Session,
@@ -212,6 +220,8 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 		dataDir: dirs.data,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,
+		// The plugin tier reaches no catalog: the shipped models and the saved catalogs.
+		modelCatalogOrigin: null,
 		home,
 		machine: { user: userInfo().username, hostname: hostname() },
 		host,
@@ -308,6 +318,11 @@ export type TestServerOptions = {
 	readonly dataDir?: string;
 	/** How long a worker idles before it stops itself: 300 ms by default, so a test sees it stop. */
 	readonly idleMs?: number;
+	/**
+	 * Where its server fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`: a test's stand-in); none by
+	 * default, so no test reaches pi.dev: a provider's models are its shipped ones and its saved catalog.
+	 */
+	readonly modelCatalogOrigin?: string;
 };
 
 /** A test's server: p4's real one, on its own data directory. */
@@ -332,8 +347,12 @@ export type TestServer = {
 	readonly waiting: readonly string[];
 	/** How long its workers idle before they stop themselves. */
 	readonly idleMs: number;
-	/** A new client over WebSocket, as a browser's page is (closed with the server), signed in as `principal`. */
-	client(principal: P4Principal, context: Context): Promise<Host<P4Principal>>;
+	/**
+	 * A new client over WebSocket, as a browser's page is (closed with the server), signed in as `principal`; at `host`
+	 * (the `Host` it sends; the listener's own address by default), so Chord admits its link from that origin
+	 * (`ctx.admittedOrigin`): a loopback name with the port, or a host a plugin allows (`https://<host>`).
+	 */
+	client(principal: P4Principal, context: Context, options?: { readonly host?: string }): Promise<Host<P4Principal>>;
 	/**
 	 * A new token signed in as `principal`, for a request's `Authorization: Bearer <token>` (an HTTP route's test); its
 	 * tokens and their principals go when the server stops.
@@ -380,7 +399,7 @@ async function homeIn(root: string): Promise<FolderPath> {
 }
 
 /**
- * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): the page base built by the process's first test server
+ * The process's build memo (Chord's `BuildMemo`): the page base built by the process's first test server
  * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
  * edit copies). A developer's edit made during a run reaches the test processes started after it, and fails the ones
  * then running whose base read the file (at their exit, by the check below: their results may come from the old base);
@@ -454,6 +473,7 @@ async function startTestServer(
 				],
 				onStop: () => {},
 				supervised: false,
+				modelCatalogOrigin: options.modelCatalogOrigin ?? null,
 				onError: (error) => {
 					if (error.kind === "apply_waiting") waiting.push(error.error);
 					else errors.push(error);
@@ -496,8 +516,12 @@ async function startTestServer(
 			errors,
 			waiting,
 			idleMs,
-			client: async (principal, ctx) => {
-				const client = await clientWith({ authorization: `Bearer ${signIns.issue(principal)}` }, server.port, ctx);
+			client: async (principal, ctx, { host } = {}) => {
+				const headers = {
+					authorization: `Bearer ${signIns.issue(principal)}`,
+					...(host === undefined ? {} : { host }),
+				};
+				const client = await clientWith(headers, server.port, ctx);
 				clients.push(client);
 				return client;
 			},
@@ -585,11 +609,10 @@ async function clientWith(
 	port: number,
 	context: Context,
 ): Promise<Host<P4Principal>> {
-	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
-	const init = { headers } as unknown as string[];
-	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
+	// `ws`'s client: Node's own (undici) sends no `Host` but the address's.
+	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, { headers });
 	// A get waits as a page's does (the host's default deadline): a first hold may wait for the worker plugins' first
-	// build and a fork, and no deadline of a test's own races the machine (ERNDL-1412; 10 s, then 30 s, failed under load).
+	// build and a fork, and no deadline of a test's own races the machine (a fixed one failed under load).
 	const client = createHost<P4Principal>({ onError: (error) => console.error("client:", error) });
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
