@@ -8,6 +8,8 @@
 // Waiting whatever draws, pictures counting as output); a turn's results under their heading (none in place), the
 // cards' summaries joined, a settled script's calls' among them by their cards and tools' subjects; `PathChip` the
 // path's chip; a run's line marked only in its own area.
+// Held files: handed to a send, back held when it fails, its wait's progress, its files' failure no
+// refusal of its own, Retry sending again.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -61,7 +63,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "without overflow-anchor the list keeps the first visible row by hand",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (index !== undefined)\n\t\t\t\tkeep(current.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);",
+		find: "if (index !== undefined)\n\t\t\t\t\tkeep(current.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);",
 		replace: "",
 		tests: PAGE,
 		fails: "the first visible row kept its place (",
@@ -77,10 +79,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row is measured in the commit that draws it, before the rows are placed again",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;",
+		find: "if (take(row, box.height, box.width)) changed = true;",
 		replace: "",
 		tests: PAGE,
 		fails: "the top reached",
+	},
+	{
+		rule: "a row measured anew at another width moves the end's held room with its height",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "if (holding && was !== undefined && was !== width) state.current.held += height - current.height(index);",
+		replace: "",
+		tests: PAGE,
+		fails: "no room once wide again",
 	},
 	{
 		rule: "only the reader's own input stops following the end",
@@ -154,8 +164,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\t} else if (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
-		replace: "\t\t} else if (false) pin();\n\t\telse if (byHand",
+		find: "} else if (s.following && s.glide === undefined) pin();",
+		replace: "} else if (false) pin();",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
@@ -297,8 +307,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "on a touch screen Enter adds a line",
 		file: `${T}/composer.tsx`,
-		find: 'submitShortcut={props.touch ? "mod-enter" : "enter"}',
-		replace: 'submitShortcut="enter"',
+		find: "if (queue || (!touch && isSend(native))) {",
+		replace: "if (queue || isSend(native)) {",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "Enter sent nothing on a phone",
 	},
@@ -337,10 +347,11 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only a committed answer reports itself shown",
 		file: `${T}/rows/answer-row.tsx`,
-		find: "final={false}",
-		replace: "final={false}\n\t\t\ttracker={useTranscript().shown}",
+		find: "tracker={committed ? shown : undefined}",
+		replace: "tracker={shown}",
 		tests: PAGE,
 	},
+
 	{
 		rule: "only code mode's result lists nested calls",
 		file: `${T}/cards.ts`,
@@ -351,7 +362,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a result whose call isn't loaded is a call of its own",
 		file: `${T}/rows.ts`,
-		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));",
+		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
 	},
@@ -462,19 +473,19 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the read mark at 1000000",
 	},
 	{
-		// The view's host keys it by its target: the session view keeps no key of its own.
+		// The view's host keys its command scope, and so the view, by its target: the session view keeps no key of its own.
 		rule: "the session view starts over with the workspace",
 		file: "plugins/things/hosted-view.tsx",
-		find: "return <shown.entry.component key={key} workspace={target.workspace} route={route} />;",
-		replace: "return <shown.entry.component workspace={target.workspace} route={route} />;",
+		find: `<NamedCommandScope key={key} name={\`view \${shown.entry.id}\`}>`,
+		replace: `<NamedCommandScope name={\`view \${shown.entry.id}\`}>`,
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: "A's refusal shows on B",
 	},
 	{
 		rule: "a transcript starts over for another conversation",
 		file: `${T}/transcript-view.tsx`,
-		find: "return <Conversation key=",
-		replace: "return <Conversation data-unkeyed=",
+		find: "<Conversation\n\t\t\t\t\tkey=",
+		replace: "<Conversation\n\t\t\t\t\tdata-unkeyed=",
 		tests: PAGE,
 		fails: "the other session's answer reported",
 	},
@@ -553,8 +564,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: another plugin's message without a renderer is Someone's",
 		file: `${T}/rows/entry-row.tsx`,
-		find: "<UserMessage sender={SOMEONE}",
-		replace: '<UserMessage sender={{ kind: "reader" }}',
+		find: "sender={SOMEONE}",
+		replace: 'sender={{ kind: "reader" }}',
 		tests: PAGE_STAND_INS,
 		fails: "each by a person the transcript does not know",
 	},
@@ -585,8 +596,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a side entry's component reading a route value needs the shape that parses it",
 		file: `${T}/contract.web.ts`,
-		find: "export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;",
-		replace: "export function sidePart(entry: SideEntry<never> & { readonly route?: undefined }): SessionPart;",
+		find: '\tentry: Omit<SideEntry<undefined>, "tabName"> & { readonly route?: undefined; readonly tabName?: undefined },',
+		replace:
+			'\tentry: Omit<SideEntry<never>, "tabName"> & { readonly route?: undefined; readonly tabName?: undefined },',
 		tests: [`${T}/test/session-parts.test.ts`],
 		types: true,
 	},
@@ -888,6 +900,142 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/session-view.stand-ins.test.tsx`],
 		fails: "the session's presence held by the view",
+	},
+	{
+		rule: "ERNDL-1810: a send of held files hands them over to upload where it goes",
+		file: `${T}/uploads.ts`,
+		find: "if (sent.some((job) => job.attach === undefined)) {",
+		replace: "if (false) {",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "a send of held files hands them over to upload",
+	},
+	{
+		rule: "ERNDL-1810: a failed send puts its landed held files back held",
+		file: `${T}/uploads.ts`,
+		find: "else states = { ...others, [job.chip.id]: pendingOf(job) };",
+		replace: "",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "the landed one held again",
+	},
+	{
+		rule: "ERNDL-1810: a send waiting on its files says how far they went",
+		file: `${T}/uploads.ts`,
+		find: 'if (state?.kind === "uploading") sent += state.sent;',
+		replace: 'if (state?.kind === "uploading") sent += 0;',
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "its progress said",
+	},
+	{
+		rule: "ERNDL-1810: a send whose held files failed comes back without a refusal of its own",
+		file: `${T}/composer.tsx`,
+		find: "if (files.failed()) store.returned(message, sendNumber);",
+		replace: "if (false) store.returned(message, sendNumber);",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "only the files' notice: no refusal of the send's own",
+	},
+	{
+		rule: "ERNDL-1810: Retry of held files sends again",
+		file: `${T}/composer.tsx`,
+		find: "if (holding) actions.current?.submit();",
+		replace: "if (false) actions.current?.submit();",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "Retry sent again",
+	},
+	{
+		rule: "ERNDL-1810: one failed held file answers the send at once",
+		file: `${T}/uploads.ts`,
+		find: 'if (state?.kind !== "landed") return resolve(undefined);',
+		replace: 'if (state?.kind !== "landed") return;',
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "the failure said while slow.txt still uploads",
+	},
+	{
+		rule: "ERNDL-1810: an upload of held files ends with its context",
+		file: `${T}/uploads.ts`,
+		find: "return awaitWithContext(outcomeOf(message, sent), context);",
+		replace: "return outcomeOf(message, sent);",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "the context's end ends the upload's wait",
+	},
+	{
+		rule: "ERNDL-1810: a failure whose file this code never had says to attach it again",
+		file: `${T}/uploads.ts`,
+		find: '(state.kind === "pending" || state.kind === "failed") && !jobs.has(id);',
+		replace: 'state.kind === "pending" && !jobs.has(id);',
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "listed with the files this code never had",
+	},
+	{
+		rule: "ERNDL-1810: a held file this code never had is said at once as one to attach again",
+		file: `${T}/uploads.ts`,
+		find: '(state.kind === "pending" || state.kind === "failed") && !jobs.has(id);',
+		replace: 'state.kind === "failed" && !jobs.has(id);',
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "said at once, by its name",
+	},
+	{
+		rule: "ERNDL-1810: a chip this code has no job for is named by its file's name, never its internal id",
+		file: `${T}/uploads.ts`,
+		find: "if (!closed.has(id)) unheld.push(state.name);",
+		replace: "if (!closed.has(id)) unheld.push(id);",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "said at once, by its name",
+	},
+	{
+		rule: "ERNDL-1810: a closed notice of files this code never had hides only the files it named",
+		file: `${T}/uploads.ts`,
+		find: "if (!closed.has(id)) unheld.push(state.name);",
+		replace: "if (closed.size === 0) unheld.push(state.name);",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "a file the closed notice didn't name is said",
+	},
+	{
+		rule: "ERNDL-1810: a send stopped at files this code never had says them all again",
+		file: `${T}/uploads.ts`,
+		find: "write({ strandedSend: true, unheldClosed: NO_IDS, failedDismissed: false });",
+		replace: "write({ strandedSend: true, failedDismissed: false });",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "a send stopped at them says them all",
+	},
+	{
+		rule: "ERNDL-1810: the notices are made once per upload data, never at an edit of the draft",
+		file: `${T}/uploads.ts`,
+		find: "if (read.of !== now) read = { of: now, notices: noticesOf(now), waiting: waitingOf(now) };",
+		replace: "read = { of: now, notices: noticesOf(now), waiting: waitingOf(now) };",
+		tests: [`${T}/test/uploads.test.tsx`],
+		fails: "an edit makes no notices again",
+	},
+	{
+		rule: "ERNDL-1810: an upload asked for after its composer ended is refused",
+		file: `${T}/files-at-send.tsx`,
+		find: "if (ended) throw new Error(notUploaded);",
+		replace: "",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "an upload asked for after the composer's end is refused",
+	},
+	{
+		rule: "ERNDL-1810: a file whose name is only spaces is something sent",
+		file: `${T}/composer.tsx`,
+		find: "if (!message.some(isUpload) && parts.every(",
+		replace: "if (parts.every(",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "a file is no empty message",
+	},
+	{
+		rule: "ERNDL-1810: a later attempt ends the one before at once, before its part reports",
+		file: `${T}/files-at-send.tsx`,
+		find: "if (ended) throw new Error(notUploaded);\n\t\t\tdrop();",
+		replace: "if (ended) throw new Error(notUploaded);",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "the first upload aborted before the second has where to go",
+	},
+	{
+		rule: "ERNDL-1810: an attempt's end aborts its uploads at once",
+		file: `${T}/uploads.ts`,
+		find: 'else signal?.addEventListener("abort", end, { once: true });',
+		replace: "",
+		tests: [`${T}/test/composer-held-files.test.tsx`],
+		fails: "aborted with the context, the host still at work",
 	},
 ];
 

@@ -23,17 +23,19 @@
 //   changes and their importers; a browser file left out still runs its other cases. The change: --range <a..b>, else
 //   the merge base with origin/main to the working tree. It prints which browser files run and why.
 // - --record: write this run's timings of the files that passed back into the timings file (`npm run test:timings`
-//   records a whole run; commit the file).
+//   records a whole run). The file is this checkout's own (gitignored): without it every file counts as unknown.
 //
 // Every process gets a hard limit (--file-timeout, default 1800 s: a hang outside any case, where Node's
 // --test-timeout does not reach, such as a stuck exit) and runs in a process group of its own (not on Windows), stopped
 // with everything it started at the limit or when this runner gets SIGINT or SIGTERM. Each job's output goes to
 // <logs>/<job>.log (default a new temporary folder); stdout gets one line per job as it ends, then the failed jobs'
 // logs (indented) and the totals as Node's spec reporter prints them (ℹ tests, pass, fail, cancelled, todo). Exit 1
-// if any job failed.
+// if any job failed. Every job shares the run's facet build cache (`P4_FACET_CACHE`: a new folder removed when the
+// runner exits, however it ends but a SIGKILL; one the caller named is used as it is and kept), so the checkout's plugin
+// facets are built once a run.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +48,7 @@ import {
 	fileJobs,
 	groupJobs,
 	hasSlowCases,
+	isHeavy,
 	type Job,
 	mergeParts,
 	PARTS_FROM,
@@ -105,21 +108,22 @@ const fileTimeoutMs = Number(values["file-timeout"]) * 1000;
 const logs = values.logs ?? mkdtempSync(join(tmpdir(), "p4-test-"));
 mkdirSync(logs, { recursive: true });
 
-const { files, browserFiles, pageFiles, slowFiles } = selectFiles();
+const { files, browserFiles, pageFiles, slowFiles, heavyFiles } = selectFiles();
+const heavyTests = new Set(heavyFiles);
 const browserTests = process.env.P4_BROWSER_TESTS === "1" && process.env.CHROMIUM_BIN !== undefined;
 // The serial run runs each file whole, its slow cases with the rest.
 const slow = new Set(values.serial ? [] : slowFiles);
 const browserRun = browserTests ? selectBrowserFiles() : [];
 const leftOut = browserFiles.filter((file) => !browserRun.includes(file));
 const filePool = [
-	...fileJobs(browserTests ? files : [...files, ...browserFiles], timings, splitAbove, slow),
+	...fileJobs(browserTests ? files : [...files, ...browserFiles], timings, splitAbove, slow, heavyTests),
 	// A browser file left out still runs its other cases, its browser cases skipped as without browser tests.
-	...fileJobs(browserTests ? leftOut : [], timings, splitAbove, slow).map((job) => ({
+	...fileJobs(browserTests ? leftOut : [], timings, splitAbove, slow, heavyTests).map((job) => ({
 		...job,
 		withoutBrowser: true as const,
 	})),
 ].sort((a, b) => (b.seconds ?? Number.POSITIVE_INFINITY) - (a.seconds ?? Number.POSITIVE_INFINITY));
-const browserJobs = fileJobs(browserRun, timings, splitAbove, slow);
+const browserJobs = fileJobs(browserRun, timings, splitAbove, slow, heavyTests);
 const slowPool = slowJobs([...slow], timings);
 /** How many jobs each file runs as when it is more than one (shards, its slow cases): recorded once all passed. */
 const shardCounts = new Map<string, number>();
@@ -136,6 +140,15 @@ console.log(
 		`${concurrency.files} at once (browser ${concurrency.browser}, heavy ${concurrency.heavy}, stand-in groups ` +
 		`${values.ungrouped || values.serial ? "none" : concurrency.groups}); logs in ${logs}`,
 );
+
+// The run's facet build cache (`P4_FACET_CACHE`, `src/api/v1/testing/facet-cache.ts`): a directory every job shares,
+// made for this run and removed when this process exits however it ends (its end, a stop, an error it did not catch;
+// not a SIGKILL), so no kept facet outlives the run; one the caller named is used as it is and left to the caller.
+if (process.env.P4_FACET_CACHE === undefined) {
+	const facetCache = mkdtempSync(join(tmpdir(), "p4-facet-cache-"));
+	process.env.P4_FACET_CACHE = facetCache;
+	process.on("exit", () => rmSync(facetCache, { recursive: true, force: true }));
+}
 
 const running = new Set<ChildProcess>();
 const stopAll = (): void => {
@@ -198,7 +211,13 @@ function pickConcurrency(): Concurrency {
 }
 
 /** The files to run: the ones named, else every test file; the browser files apart, the stand-ins apart. */
-function selectFiles(): { files: string[]; browserFiles: string[]; pageFiles: string[]; slowFiles: string[] } {
+function selectFiles(): {
+	files: string[];
+	browserFiles: string[];
+	pageFiles: string[];
+	slowFiles: string[];
+	heavyFiles: string[];
+} {
 	const named = positionals.map((file) => (file.endsWith(".tsx") && !file.startsWith("./") ? `./${file}` : file));
 	const all =
 		named.length > 0
@@ -206,7 +225,15 @@ function selectFiles(): { files: string[]; browserFiles: string[]; pageFiles: st
 			: [
 					...(values.page
 						? []
-						: globSync(["test/*.test.ts", "test/things/*.test.ts", "plugins/*/test/*.test.ts"], { cwd: P4 })),
+						: globSync(
+								[
+									"test/*.test.ts",
+									"test/things/*.test.ts",
+									"test/plugin-sources/*.test.ts",
+									"plugins/*/test/*.test.ts",
+								],
+								{ cwd: P4 },
+							)),
 					...(values["no-page"]
 						? []
 						: globSync(["test/*.test.tsx", "test/things/*.test.tsx", "plugins/*/test/*.test.tsx"], {
@@ -223,6 +250,7 @@ function selectFiles(): { files: string[]; browserFiles: string[]; pageFiles: st
 		browserFiles: ts.filter(browser),
 		pageFiles: pageFiles.sort(),
 		slowFiles: ts.filter((file) => hasSlowCases(source.get(file) ?? "")),
+		heavyFiles: ts.filter((file) => isHeavy(source.get(file) ?? "")),
 	};
 }
 
@@ -299,6 +327,10 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 		const chunks: Buffer[] = [];
 		child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
 		child.stderr?.on("data", (chunk: Buffer) => chunks.push(chunk));
+		// A process that could not start (its `close` follows, with a code that fails the job) says why in its log.
+		child.on("error", (error) =>
+			chunks.push(Buffer.from(`✖ p4 tests: the job's process failed: ${error.message}\n`)),
+		);
 		child.on("close", (code, exitSignal) => {
 			clearTimeout(term);
 			clearTimeout(kill);
@@ -337,10 +369,8 @@ function count(output: string): void {
 function note(job: Job, seconds: number, output: string): void {
 	if (job.files.length !== 1) return;
 	const file = job.files[0];
-	const heavy = timings[file]?.heavy;
 	const timing = (total: number, parts: Parts): FileTiming => ({
 		seconds: Math.round(total * 10) / 10,
-		...(heavy === undefined ? {} : { heavy }),
 		...(total < PARTS_FROM || Object.keys(parts).length === 0 ? {} : { parts }),
 	});
 	if (job.shardOf === undefined) {

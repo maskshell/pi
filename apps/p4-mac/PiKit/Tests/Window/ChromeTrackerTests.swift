@@ -4,7 +4,9 @@
 // under way at the last event is followed frame by frame, to its end, and no longer after it. Each change is reported
 // once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
 // no resize measure the window again. The Pi switcher's toolbar item is a region, the titlebar area after it, and a
-// change of its frame alone (its width follows the Pi's name) measures the window again.
+// change of its frame alone (its width follows the Pi's name) measures the window again. The window's bar has Back and
+// Forward first, after the window buttons, then the switcher: each a region in that order, the titlebar area after
+// the switcher.
 
 import AppKit
 import QuartzCore
@@ -238,10 +240,12 @@ extension OnScreen {
 			let (tracker, reported) = following(window)
 			defer { tracker.detach() }
 			try await until("the item laid out and measured") {
-				guard let item = window.piSwitcher, item.frame.width > 0 else { return false }
+				guard let item = window.toolbarItemView(holding: .piSwitcher), item.frame.width > 0 else {
+					return false
+				}
 				return try tracker.current?.regions.last?.rect == pageRect(of: item, in: window)
 			}
-			let item = try #require(window.piSwitcher)
+			let item = try #require(window.toolbarItemView(holding: .piSwitcher))
 			let switcher = try pageRect(of: item, in: window)
 			#expect(tracker.current?.regions.map(\.id) == ["window-controls", "pi-switcher"])
 			#expect(tracker.current?.titlebarArea.minX == switcher.maxX + SafeAreas.gap)
@@ -252,13 +256,50 @@ extension OnScreen {
 					routes: Pi.standIn("dev").routes)
 			])
 			try await until("measured again as AppKit laid it out") {
-				guard let item = window.piSwitcher, try pageRect(of: item, in: window).width > switcher.width else {
+				guard let item = window.toolbarItemView(holding: .piSwitcher),
+					try pageRect(of: item, in: window).width > switcher.width
+				else {
 					return false
 				}
 				return try reported().last?.regions.last?.rect == pageRect(of: item, in: window)
 			}
-			let wider = try pageRect(of: try #require(window.piSwitcher), in: window)
+			let wider = try pageRect(of: try #require(window.toolbarItemView(holding: .piSwitcher)), in: window)
 			#expect(reported().last?.titlebarArea.minX == wider.maxX + SafeAreas.gap)
+		}
+
+		@Test func `the window's bar has Back and Forward first, then the switcher, each a region in that order`()
+			async throws
+		{
+			let directory = PiDirectory(sources: [StandInSource(.loaded([.standIn("dev")]))])
+			let window = windowWithButtons()
+			let host = NSHostingController(
+				rootView: Color.clear
+					.toolbar {
+						WindowToolbar(
+							windowPage: WindowPage(), value: .constant(PiWindow.Value(pi: .local(name: "dev"))))
+					}
+					.toolbar(removing: .title)
+					.environment(directory))
+			host.sceneBridgingOptions = [.toolbars]
+			window.contentViewController = host
+			window.setContentSize(CGSize(width: 800, height: 400))
+			window.orderBack(nil)
+			defer {
+				window.orderOut(nil)
+				window.contentViewController = nil
+			}
+			let (tracker, _) = following(window)
+			defer { tracker.detach() }
+			try await until("both laid out and measured") {
+				tracker.current?.regions.count == 3 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
+			}
+			let regions = try #require(tracker.current?.regions)
+			#expect(regions.map(\.id) == ["window-controls", "back-forward", "pi-switcher"])
+			let backForward = try pageRect(of: try #require(window.toolbarItemView(holding: .backForward)), in: window)
+			#expect(regions[1].rect == backForward)
+			#expect(regions[0].rect.maxX < backForward.minX)
+			#expect(backForward.maxX <= regions[2].rect.minX)
+			#expect(tracker.current?.titlebarArea.minX == regions[2].rect.maxX + SafeAreas.gap)
 		}
 	}
 }

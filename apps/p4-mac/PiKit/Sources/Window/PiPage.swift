@@ -11,6 +11,8 @@
 // that name; the default Pi's start (LocalPi.swift) on its cover. As it goes (the window switching away), it tells the
 // window the route it shows, for the window to load again when it comes back to this Pi. When its Pi stops answering,
 // its model asks the directory anew (`refreshPis`), once per wait: the cover says what the directory then knows of it.
+// It tells the window its model while it is the window's page, for Back and Forward in the bar and the History menu
+// (PageHistory.swift); the trackpad's swipe through its history is WebKit's, while the page is shown.
 
 import AppKit
 import SwiftUI
@@ -35,10 +37,15 @@ struct PiPage: View {
 	@Environment(PiDirectory.self) private var directory: PiDirectory?
 	@Environment(\.refreshPis) private var refreshPis
 
-	/// The page of the Pi `pi` names, at `route`, the route the window last showed of it, which it tells as it goes.
-	init(pi: Pi.ID, route: Binding<String?>) {
+	/// The window's page, given the page's model while it is the window's (Back and Forward in the bar, the History menu).
+	private let windowPage: WindowPage
+
+	/// The page of the Pi `pi` names, at `route`, the route the window last showed of it, which it tells as it goes,
+	/// telling `windowPage` its model.
+	init(pi: Pi.ID, route: Binding<String?>, windowPage: WindowPage) {
 		self.pi = pi
 		_route = route
+		self.windowPage = windowPage
 	}
 
 	/// The page, under the cover while it is not shown.
@@ -46,7 +53,9 @@ struct PiPage: View {
 		ZStack {
 			if let model {
 				WebView(model.page)
-					.webViewBackForwardNavigationGestures(.disabled)
+					// The swipe goes one item of WebKit's list: one that is no page of the Pi (the sign-in's document)
+					// is refused (PageNavigation.swift), and the page swipes back.
+					.webViewBackForwardNavigationGestures(model.state.isShown ? .enabled : .disabled)
 					.webViewMagnificationGestures(.disabled)
 					// A covered page is no accessibility target either (Astra, review round 19).
 					.accessibilityHidden(!model.state.isShown)
@@ -56,9 +65,9 @@ struct PiPage: View {
 			if !state.isShown {
 				Cover(
 					state: state, moving: appMove?.phase.isMoving == true, local: model?.localPi?.state,
-					signIn: { model?.signIn() },
-					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() },
-					askAgain: { model?.askAgain() },
+					signIn: { model?.pageModel.signIn() },
+					showAnyway: { model?.pageModel.showAnyway() }, start: { model?.localPi?.startAsked() },
+					askAgain: { model?.pageModel.askAgain() },
 					named: model?.localPi == nil ? directory.flatMap { NamedPiLine(pi, in: $0) } : nil)
 			}
 		}
@@ -71,11 +80,17 @@ struct PiPage: View {
 					route: directory?.pi(pi)?.routes.first ?? pi.presumedRoute(),
 					shown: route, localPi: started, refreshPis: refreshPis)
 			self.model = model
-			await model.run()
+			windowPage.model = model
+			// The window's model, its page with it, lives as long as the run: a page switched away from goes once its
+			// requests end.
+			await model.pageModel.run()
+			extendLifetime(model)
 		}
 		.onDisappear {
-			route = model?.shownRoute ?? route
+			route = model?.pageModel.shownRoute ?? route
 			model?.detach()
+			// The page of the Pi switched to may have told the window its own already.
+			if windowPage.model === model { windowPage.model = nil }
 		}
 		.frame(minWidth: 480, minHeight: 360)
 	}

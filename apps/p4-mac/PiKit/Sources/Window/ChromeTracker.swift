@@ -1,18 +1,18 @@
 // Measures what the window's native controls cover and turns it into the page's safe areas (SafeAreas.swift).
 //
 // The controls are the system's own: the window buttons in the title bar, which the page fills (a full-size content
-// view with a transparent title bar), and the Pi switcher, a toolbar item (PiSwitcher.swift: `NSWindow.piSwitcher`).
-// The system lays them out and animates them (full screen, the menu bar sliding in over a full-screen window, the
-// window buttons fading in and out there), so the tracker never computes positions: it reads the frames AppKit ended up
-// with, in screen coordinates, because in full screen the title bar lives in a window of its own that moves down with
-// the menu bar, and how opaque the buttons are drawn this frame, so the page's top bar makes room for them as they fade
-// in and takes it back as they fade out (`SafeAreas.measured`).
+// view with a transparent title bar), and the app's toolbar controls (ToolbarControl.swift: Back and Forward, the Pi
+// switcher). The system lays them out and animates them (full screen, the menu bar sliding in over a full-screen
+// window, the window buttons fading in and out there), so the tracker never computes positions: it reads the frames
+// AppKit ended up with, in screen coordinates, because in full screen the title bar lives in a window of its own that
+// moves down with the menu bar, and how opaque the buttons are drawn this frame, so the page's top bar makes room for
+// them as they fade in and takes it back as they fade out (`SafeAreas.measured`).
 //
 // Timing: a resize (also of the content's layout) and full-screen transitions arrive as notifications, the Debug menu's
-// mode as a defaults change, the switcher's own frame (its width follows the Pi's name) as its toolbar item view's
-// frame changes. Nothing announces the menu bar sliding in over a full-screen window, nor the end of a fade, so while
-// in full screen (or on the way), and while the window buttons fade, a display link reads the frames on every frame and
-// the page follows the system's own animation. A change is reported once.
+// mode as a defaults change, a toolbar control's own frame (the switcher's width follows the Pi's name) as its toolbar
+// item view's frame changes. Nothing announces the menu bar sliding in over a full-screen window, nor the end of a
+// fade, so while in full screen (or on the way), and while the window buttons fade, a display link reads the frames on
+// every frame and the page follows the system's own animation. A change is reported once.
 
 import AppKit
 import QuartzCore
@@ -24,10 +24,8 @@ final class ChromeTracker: NSObject {
 	private var displayLink: CADisplayLink?
 	private var transitioning = false
 	private let background = FullScreenBackground()
-	/// The switcher's toolbar item view whose frame changes are followed.
-	private weak var switcher: NSView?
-	/// Its frame's changes, followed: replaced with each new switcher view.
-	private var switcherFrame: Observers<ChromeTracker>?
+	/// The toolbar controls' item views whose frame changes are followed, each replaced with a new one.
+	private var followed: [ToolbarControl: Followed] = [:]
 	/// The safe areas reported last.
 	private(set) var current: SafeAreas?
 
@@ -57,8 +55,7 @@ final class ChromeTracker: NSObject {
 	/// its first measurement is a change, also at the same size.
 	func detach() {
 		observers.removeAll()
-		switcher = nil
-		switcherFrame = nil
+		followed = [:]
 		transitioning = false
 		followFrames(false)
 		window = nil
@@ -101,30 +98,39 @@ final class ChromeTracker: NSObject {
 		// The bar the buttons sit in: their container, the title bar view.
 		let bar = local(buttonViews.first?.superview, in: window, content: content)
 		let shown = buttonViews.first?.drawnOpacity ?? 0
-		// The one followed while it is in a window, else the toolbar's (a walk of its items, not each frame).
-		let switcherView = switcher?.window != nil ? switcher : window.piSwitcher
-		if let switcherView, switcherView !== switcher { follow(switcherView) }
+		let controls = ToolbarControl.allCases.compactMap { control -> SafeAreas.Region? in
+			guard let view = followedItemView(holding: control, in: window) else { return nil }
+			return local(view, in: window, content: content).map { SafeAreas.Region(id: control.rawValue, rect: $0) }
+		}
 		// A fade under way is followed to its end, also after the last event, which may come mid-fade (opus, review
 		// round 6).
 		followFrames(transitioning || fullScreen || buttonViews.first?.isFading == true)
 		let measured = SafeAreas.measured(
 			viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons, shown: shown,
-			switcher: local(switcherView, in: window, content: content),
-			leading: window.windowTitlebarLayoutDirection == .rightToLeft ? .right : .left)
+			controls: controls, leading: window.windowTitlebarLayoutDirection == .rightToLeft ? .right : .left)
 		let areas = fullScreen && mode == .opaque ? measured.underOpaqueBar(width: content.bounds.width) : measured
 		guard areas != current else { return }
 		current = areas
 		onChange?(areas)
 	}
 
-	/// Follows the frame of the switcher's toolbar item `view`: the first one and each new one (a toolbar made anew),
-	/// instead of the one before.
-	private func follow(_ view: NSView) {
-		switcher = view
+	/// A toolbar control's item view and its frame's changes, followed.
+	private struct Followed {
+		weak var view: NSView?
+		let frame: Observers<ChromeTracker>
+	}
+
+	/// The item view holding `control` in the toolbar of `window`: the one followed while it is in a window, else the
+	/// toolbar's (a walk of its items, not each frame), followed from now on instead of the one before (a toolbar made
+	/// anew).
+	private func followedItemView(holding control: ToolbarControl, in window: NSWindow) -> NSView? {
+		if let view = followed[control]?.view, view.window != nil { return view }
+		guard let view = window.toolbarItemView(holding: control) else { return nil }
 		view.postsFrameChangedNotifications = true
 		let frame = Observers(self)
 		frame.observe(NSView.frameDidChangeNotification, object: view) { $0.update() }
-		switcherFrame = frame
+		followed[control] = Followed(view: view, frame: frame)
+		return view
 	}
 
 	/// The frame of `view` in the content view's top-left coordinates, while it is shown (more than 1% opaque on

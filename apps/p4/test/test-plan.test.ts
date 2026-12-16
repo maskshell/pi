@@ -1,19 +1,22 @@
 // The test runner's plan (`scripts/test-plan.ts`): the concurrency a machine gets, longest first, a long file split by
 // its cases' names so every case runs exactly once, the stand-ins packed into groups, and the parts read back from
-// Node's spec reporter.
+// Node's spec reporter; and the runner's facet build cache (`scripts/test.ts`): a folder made for the run and removed
+// at its end, also when a job fails, its log can't be written or its process can't start; one the caller names kept.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	concurrencyFor,
 	exactly,
 	fileJobs,
 	groupJobs,
 	hasSlowCases,
+	isHeavy,
 	mergeParts,
 	partsOf,
 	SLOW,
@@ -46,11 +49,17 @@ describe("the files' jobs", () => {
 				c: { seconds: 20 },
 			},
 		},
-		"heavy.test.ts": { seconds: 50, heavy: true },
+		"heavy.test.ts": { seconds: 50 },
 	};
 
 	it("runs an unknown file first, then the longest", () => {
-		const jobs = fileJobs(["short.test.ts", "new.test.ts", "heavy.test.ts"], timings, 60);
+		const jobs = fileJobs(
+			["short.test.ts", "new.test.ts", "heavy.test.ts"],
+			timings,
+			60,
+			new Set(),
+			new Set(["heavy.test.ts"]),
+		);
 		assert.deepEqual(
 			jobs.map((job) => [job.name, job.heavy]),
 			[
@@ -74,6 +83,11 @@ describe("the files' jobs", () => {
 			],
 		);
 		assert.ok(jobs.every((job) => job.shardOf === "long.test.ts" && job.files[0] === "long.test.ts"));
+	});
+
+	it("finds a file marked heavy by a line of its own", () => {
+		assert.equal(isHeavy("// What it tests.\n// p4-test: heavy (launches a copy of p4)\nimport x from 'y';"), true);
+		assert.equal(isHeavy("// What it tests.\nconst note = '// p4-test: heavy';"), false);
 	});
 
 	it("keeps a file whole below the bound, or without parts", () => {
@@ -159,6 +173,108 @@ describe("a split file under Node", () => {
 		}
 	});
 });
+
+describe("the run's facet build cache", () => {
+	/** How a case's job ends: it passes, its file exits non-zero, its log can't be written, its process can't start. */
+	type Ending = "pass" | "file crash" | "log error" | "spawn error";
+
+	/**
+	 * Runs the runner (its temporary folder `dir`) on a fixture file that writes the `P4_FACET_CACHE` its job got and
+	 * whether it was a folder, ending as `ending` says; with the caller's cache `cache`, or none. Gives the runner's exit
+	 * code and output.
+	 */
+	function runWith(
+		dir: string,
+		ending: Ending,
+		cache: string | undefined,
+	): { readonly code: number; readonly output: string } {
+		const seen = join(dir, "seen.json");
+		const file = join(dir, "cache.test.mjs");
+		const code = ending === "file crash" ? 1 : 0;
+		writeFileSync(
+			file,
+			[
+				'import { existsSync, writeFileSync } from "node:fs";',
+				`writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ seen: process.env.P4_FACET_CACHE, existed: existsSync(process.env.P4_FACET_CACHE) }));`,
+				`process.exit(${code});`,
+			].join("\n"),
+		);
+		const logs = join(dir, "logs");
+		mkdirSync(logs, { recursive: true });
+		// A folder where the job's log goes: its write fails in the runner's own callback.
+		if (ending === "log error")
+			mkdirSync(join(logs, `${relative(P4, file).replaceAll("/", "__")}.log`), { recursive: true });
+		const preload = join(dir, "no-node.mjs");
+		writeFileSync(preload, `process.execPath = ${JSON.stringify(join(dir, "missing-node"))};`);
+		// The runner's own run, not a child of this one; its temporary folder `dir`, with or without a cache the caller
+		// names.
+		const { NODE_TEST_CONTEXT: _, P4_FACET_CACHE: __, ...env } = process.env;
+		const run = spawnSync(
+			process.execPath,
+			[
+				"--disable-warning=ExperimentalWarning",
+				...(ending === "spawn error" ? ["--import", preload] : []),
+				RUNNER,
+				relative(P4, file),
+				"--no-page",
+				"--timings",
+				join(dir, "timings.json"),
+				"--logs",
+				logs,
+			],
+			{
+				cwd: P4,
+				encoding: "utf8",
+				env: { ...env, TMPDIR: dir, ...(cache === undefined ? {} : { P4_FACET_CACHE: cache }) },
+			},
+		);
+		return { code: run.status ?? -1, output: run.stdout + run.stderr };
+	}
+
+	/** The facet caches the runner made in `dir` and left. */
+	const madeIn = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith("p4-facet-cache-"));
+
+	it("gives every job a folder of its own made for the run, removed when it ends; one the caller names is kept", () => {
+		const dir = mkdtempSync(join(tmpdir(), "p4-test-plan-"));
+		try {
+			assert.equal(runWith(dir, "pass", undefined).code, 0);
+			const made = JSON.parse(readFileSync(join(dir, "seen.json"), "utf8"));
+			assert.equal(made.existed, true);
+			assert.equal(existsSync(made.seen), false, "removed at the run's end");
+			const named = join(dir, "named-cache");
+			mkdirSync(named);
+			assert.equal(runWith(dir, "pass", named).code, 0);
+			assert.deepEqual(JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")), { seen: named, existed: true });
+			assert.equal(existsSync(named), true, "the caller's folder kept");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	for (const ending of ["file crash", "log error", "spawn error"] as const) {
+		it(`removes its own folder and keeps the caller's when a job fails: ${ending}`, () => {
+			const dir = mkdtempSync(join(tmpdir(), "p4-test-plan-"));
+			try {
+				const own = runWith(dir, ending, undefined);
+				assert.equal(own.code, 1, own.output);
+				if (ending === "spawn error") assert.match(own.output, /ENOENT/);
+				if (ending === "log error") assert.match(own.output, /EISDIR/);
+				assert.deepEqual(madeIn(dir), []);
+				const named = join(dir, "named-cache");
+				mkdirSync(named, { recursive: true });
+				writeFileSync(join(named, "mine"), "still here");
+				assert.equal(runWith(dir, ending, named).code, 1);
+				assert.equal(readFileSync(join(named, "mine"), "utf8"), "still here");
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		});
+	}
+});
+
+/** The runner, and the folder it runs files from. */
+const RUNNER = fileURLToPath(new URL("../scripts/test.ts", import.meta.url));
+const P4 = fileURLToPath(new URL("..", import.meta.url));
 
 /** Timings for the fixture file: its parts as an earlier run recorded them, before "added later" existed. */
 function timingsOf(file: string): Timings {

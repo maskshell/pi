@@ -54,7 +54,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NO_KIND, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
+import { NO_KIND, NO_WORKSPACE, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
 import type { GroupInfo } from "../../../../things/group.ts";
 import {
 	type AgentPickRow,
@@ -140,6 +140,7 @@ export type StandInPlace = {
 	readonly showsThings?: boolean;
 	readonly facts?: StandInFacts;
 	readonly marks?: RowMarks;
+	/** What the person may make here, in any order (sorted as `Makes` is). */
 	readonly makes?: Makes;
 	/** The plugin roles offered there (`Workspace.roles`, given with Share; by default none). */
 	readonly roles?: OfferedRoles;
@@ -226,7 +227,12 @@ export type StandInSeed = {
 };
 
 /** A session's agents the agents picker offers (`AgentsPicker`): the session, its name, when it was last active. */
-export type StandInAgent = { readonly session: SessionId; readonly name: string; readonly touchedAt: number };
+export type StandInAgent = {
+	readonly session: SessionId;
+	readonly name: string;
+	readonly touchedAt: number;
+	readonly madeAt?: EpochMs;
+};
 
 /** A person of the Pi as All people lists them, and their role rows as their sheet lists them (`PersonRoles`). */
 export type StandInPiPerson = PiPersonRow & { readonly roles?: readonly PersonRoleRow[] };
@@ -481,14 +487,15 @@ export class StandInModel {
 	}
 
 	/**
-	 * Where a target sits as `Locate` answers it (see `LocateAnswer`), for a person present at `workspace` (and at `under`
+	 * Where a target sits as `Locate` answers it (see `LocateAnswer`), for a person present at `id` (and at `under`
 	 * when given): the path rows from Pi down to it and a thing's row, a person's or a group's row as the place's Share
-	 * lists it (`people`, as seeded; `through` none), a group at its home (managing place, Pi for the owners') with no
-	 * such row as itself (`group`), or the workspace's own row; denied else (no World rules: a person present only
-	 * through a group, a group's page for a reader not present at its home, are a browser's).
+	 * lists it (`people`, as seeded; `through` none), a group at its home (its managing place, else Pi) with no such row
+	 * as itself (`group`), or the workspace's own row; denied else (no World rules: a person present only through a
+	 * group, a group's page for a reader not present at its home, are a browser's). Workspace `id` is taken as given, as
+	 * the things layer's `Locate` takes it: `PI_WORKSPACE` is no place, so nothing is located there.
 	 */
 	located(
-		workspace: WorkspaceId,
+		id: WorkspaceId,
 		target: {
 			readonly thing: ThingId;
 			readonly person: PersonId;
@@ -496,13 +503,12 @@ export class StandInModel {
 			readonly under: WorkspaceId;
 		},
 	): StandInValue<LocateAnswer> {
-		const id = this.resolved(workspace);
 		const { thing, person, group, under } = target;
 		return this.#value(`located:${id}:${thing}:${person}:${group}:${under}`, (): LocateAnswer => {
 			const path = this.#path(id);
 			const present = (at: WorkspaceId) => path?.some((row) => row.workspace === at && row.present) === true;
 			if (path === undefined || !present(id)) return DENIED;
-			if (under !== "" && !present(this.resolved(under))) return DENIED;
+			if (under !== "" && !present(under)) return DENIED;
 			if (person !== "" || group !== "") {
 				const key = person !== "" ? `person/${person}` : `group/${group}`;
 				const found = this.#sharingRows(id, "").find((each) => each.partyKey === key);
@@ -510,9 +516,8 @@ export class StandInModel {
 					const { inherited: _, whenPrivate: __, ...row } = found;
 					return { kind: "ready", placement: "people", path, row, through: null };
 				}
-				const seed = group === "" ? undefined : this.group(group);
-				const home = seed?.info.managedBy.kind === "workspace" ? seed.info.managedBy.workspace : this.#pi;
-				return seed !== undefined && home === id
+				const seed = this.group(group);
+				return seed !== undefined && this.#homeOf(seed.info) === id
 					? { kind: "ready", placement: "group", path, row: seed.info }
 					: DENIED;
 			}
@@ -704,17 +709,29 @@ export class StandInModel {
 
 	/**
 	 * The seeded agents the agents picker offers for `query` (`AgentsPicker`, as the server's view orders them): newest
-	 * first, or those whose folded name starts with it, by folded name. The seed never changes: rows made per question,
-	 * kept by nobody here.
+	 * first, or by folded name after matching the session title or its workspace. A parent filter limits the rows to
+	 * sessions in that workspace. The seed never changes: rows made per question, kept by nobody here.
 	 */
-	agents(query: string): AgentPickRow[] {
+	agents(query: string, parent: WorkspaceId): AgentPickRow[] {
 		const prefix = foldName(query.trim());
-		return this.#agents.flatMap(({ session, name, touchedAt }): AgentPickRow[] => {
+		return this.#agents.flatMap(({ session, name, touchedAt, madeAt }): AgentPickRow[] => {
 			const party = { kind: "agent" as const, session };
-			const shown = { partyKey: partyKey(party), party, name, unnamed: false };
+			const container = this.#places.get(session)?.parent;
+			const place = container == null ? undefined : this.#places.get(container);
+			if (parent !== NO_WORKSPACE && place?.workspace !== parent) return [];
+			const placeName = place === undefined || place.parent === null ? "" : place.name;
+			const shown = {
+				partyKey: partyKey(party),
+				party,
+				name,
+				unnamed: false,
+				...(madeAt === undefined ? {} : { madeAt }),
+				...(place === undefined ? {} : { place: { workspace: place.workspace, name: placeName } }),
+			};
 			if (prefix === "") return [{ ...shown, rank: -touchedAt, sort: "" }];
 			const sort = foldName(name);
-			return sort.startsWith(prefix) ? [{ ...shown, rank: 0, sort }] : [];
+			const matchesPlace = parent === NO_WORKSPACE && foldName(placeName).startsWith(prefix);
+			return sort.startsWith(prefix) || matchesPlace ? [{ ...shown, rank: 0, sort }] : [];
 		});
 	}
 
@@ -724,9 +741,15 @@ export class StandInModel {
 	 */
 	picker(purpose: "people" | "inviteGroup"): StandInRows<typeof PickerRowOrder.schema> {
 		return this.#rowsOf(`picker:${purpose}`, PickerRowOrder, () => {
-			const groups = this.#groups.map(({ info: { group, name } }): PickerRow => {
+			const groups = this.#groups.map(({ info: { group, name }, members }): PickerRow => {
 				const party = { kind: "group" as const, group };
-				return { partyKey: partyKey(party), party, name, unnamed: false };
+				return {
+					partyKey: partyKey(party),
+					party,
+					name,
+					unnamed: false,
+					...(purpose === "people" ? { members: new Set(members.map((member) => member.person)).size } : {}),
+				};
 			});
 			if (purpose === "inviteGroup") return groups;
 			return [
@@ -777,10 +800,14 @@ export class StandInModel {
 			this.#groups.flatMap(({ info, members }): PersonGroup[] => {
 				const member = members.find((each) => each.person === person);
 				if (member === undefined) return [];
-				const home = info.managedBy.kind === "workspace" ? info.managedBy.workspace : this.#pi;
-				return [{ ...info, home, source: member.source }];
+				return [{ ...info, home: this.#homeOf(info), source: member.source }];
 			}),
 		);
+	}
+
+	/** A group's home: its managing place, else Pi. */
+	#homeOf(info: GroupInfoRow): WorkspaceId {
+		return info.managedBy.kind === "workspace" ? info.managedBy.workspace : this.#pi;
 	}
 
 	/** Group `group`'s seed (`undefined`: none such). */
@@ -847,9 +874,9 @@ export class StandInModel {
 		this.#changed();
 	}
 
-	/** What the person may make at place `workspace` (`make` granted while it offers anything). */
+	/** What the person may make at place `workspace` (`make` granted while it offers anything), sorted as `Makes` is. */
 	setMakes(workspace: WorkspaceId, makes: Makes): void {
-		this.#places.get(this.resolved(workspace))!.makes = makes;
+		this.#places.get(this.resolved(workspace))!.makes = makes.toSorted();
 		this.#changed();
 	}
 
@@ -949,7 +976,7 @@ export class StandInModel {
 			private: seed.private ?? false,
 			showsThings: seed.showsThings ?? true,
 			facts: { ...NO_FACTS, ...seed.facts },
-			makes: seed.makes ?? [],
+			makes: seed.makes?.toSorted() ?? [],
 			roles: seed.roles ?? NO_ROLES,
 			role: seed.role,
 			people: seed.people ?? [],

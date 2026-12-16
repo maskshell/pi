@@ -27,6 +27,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	ordered,
 	PartyKey,
 	PersonId,
@@ -132,9 +133,18 @@ export const ChildRow = obj({
 export type ChildRow = Static<typeof ChildRow>;
 
 /**
+ * A workspace's activity as `RolePlaces` shows it when asked: when it was made, when it was last active (its row facts'
+ * `touchedAt`) and what it asks of its viewers now (`attention`: `working` while a session's run goes on).
+ */
+export const RolePlaceActivity = obj({ madeAt: EpochMs, touchedAt: EpochMs, attention: oneOf(...ATTENTION) });
+
+/** A workspace's activity as `RolePlaces` shows it (see `RolePlaceActivity`). */
+export type RolePlaceActivity = Static<typeof RolePlaceActivity>;
+
+/**
  * A workspace where the caller has a role (present), as `RolePlaces` shows it: its id, workspace kind and name, the
- * caller's rung there (`roleAt`), and its path from Pi down to it, each workspace on it with its name (the reader's own
- * path: its names theirs to see, target §8).
+ * caller's rung there (`roleAt`), its path from Pi down to it, each workspace on it with its name (the reader's own
+ * path: its names theirs to see, target §8), and, when the list asks for it, its activity.
  */
 export const RolePlaceRow = obj({
 	workspace: WorkspaceId,
@@ -142,6 +152,7 @@ export const RolePlaceRow = obj({
 	name: str(),
 	role: Rung,
 	path: arr(obj({ workspace: WorkspaceId, name: str() })),
+	activity: opt(RolePlaceActivity),
 });
 
 /** A workspace where the caller has a role (see `RolePlaceRow`). */
@@ -307,17 +318,24 @@ export const PiPersonRow = obj({
 export type PiPersonRow = Static<typeof PiPersonRow>;
 
 /**
- * A party the picker offers: its key (`partyKey`), the party and its name (a whole list the page sorts by name; the
- * agents have their own row, `AgentPickRow`).
+ * A party the picker offers: its key (`partyKey`), the party, its name and the plugin syncing it if it is a roster
+ * group. Where the reader can see a group's membership, its distinct member count. Agents have their own row.
  */
-export const PickerRow = obj({ partyKey: PartyKey, party: Party, name: str(), unnamed: bool() });
+export const PickerRow = obj({
+	partyKey: PartyKey,
+	party: Party,
+	name: str(),
+	unnamed: bool(),
+	rosterPlugin: opt(PluginName),
+	members: opt(int({ min: 0 })),
+});
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
 
 /**
  * A session's agents the agents picker offers (`AgentsPicker`): its key, the party, its name (`""` and `unnamed` for an
- * agent the caller may not name), and its place in the list's order: newest first (no query: `rank` the session's
+ * agent the caller may not name), creation time and parent when named, and its order: newest first (no query: `rank` the session's
  * activity negated, `sort` empty), or by folded name (`rank` 0, `sort` the session's folded name).
  */
 export const AgentPickRow = obj({
@@ -325,6 +343,8 @@ export const AgentPickRow = obj({
 	party: Party,
 	name: str(),
 	unnamed: bool(),
+	madeAt: opt(EpochMs),
+	place: opt(obj({ workspace: WorkspaceId, name: str() })),
 	rank: num(),
 	sort: str(),
 });
@@ -421,7 +441,8 @@ const From = oneOf("", "here", "above");
  * Things living in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`), nearest
  * last as the World keeps them (the direction of the harness's held things): those coming down from the farthest
  * workspace above first, then down the path, those living here last, ties by key (the page sorts them by name to show
- * them).
+ * them). `workspace` `""` (`PI_WORKSPACE`) is Pi, whatever its id, as `Workspace`'s: a page lists Pi's things with its
+ * first holds, before Pi's id answers.
  */
 export const ThingsList = thingsPlugin.remote("things-list", {
 	version: 2,
@@ -452,12 +473,13 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
  * rule but the one-here check, which the make itself answers), whole and live, by key (a reader orders them by their
  * paths); for a caller present or inert at `under` (target §14). Found from the caller's own role rows (the places they
  * give a role at, the topmost of those below `under`), never by a walk from Pi or from above `under`: what a session's
- * agents and a person may reach, each with their role and path.
+ * agents and a person may reach, each with their role and path; with `activity` each with its activity too, kept live as
+ * row facts change (for a reader that wants it: every turn of a session below changes it).
  */
 export const RolePlaces = thingsPlugin.remote("role-places", {
-	// 3: `kind` and `containers` for the page-made `kinds` set.
-	version: 3,
-	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str() },
+	// 3: `kind` and `containers` for the page-made `kinds` set. 4: `activity`.
+	version: 4,
+	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str(), activity: bool() },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(RolePlaceRow) },
@@ -643,8 +665,7 @@ export const AllPeople = thingsPlugin.remote("all-people", {
  * write.
  */
 export const PickerList = thingsPlugin.remote("picker-list", {
-	// 2: a row without `rank`.
-	version: 2,
+	version: 4,
 	params: { workspace: WorkspaceId, purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -654,13 +675,12 @@ export const PickerList = thingsPlugin.remote("picker-list", {
 /**
  * The agents picker (`useAgentsPicker`), one per workspace, caller and screen, for a Share holder (Admin) in
  * `workspace`: the sessions' agents the caller is offered there (`offers`), never a whole list on the wire (tens of
- * thousands in a team) but a paged window (`more`) over the World's live view of them, newest first, or by folded name
- * whose name starts with what `search` set (the view taken again from its first page); a renamed, made, removed or
- * active session changes it live.
+ * thousands in a team) but a paged window (`more`) over the World's live view of them. `parent` narrows it to named
+ * sessions directly in one workspace. The search matches title prefixes and, without `parent`, workspace prefixes.
  */
 export const AgentsPicker = thingsPlugin.remote("agents-picker", {
-	version: 2,
-	params: { workspace: WorkspaceId, screen: str() },
+	version: 3,
+	params: { workspace: WorkspaceId, screen: str(), parent: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(AgentPickRow) },

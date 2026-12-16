@@ -4,6 +4,7 @@
 // plugin's writer, until the transcript lands: ERNDL-1267) reaches the chosen folder through the server, the owner's
 // list shows the session synced, and a restore from the folder holds what the session committed. The catch-up uploads
 // sessions nobody opens once backup is on, and goes on after a restart in the middle.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -50,7 +51,7 @@ const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as con
 describe("whether the Pi is backed up", () => {
 	it("is kept across a restart", async () => {
 		const first = await testServer({}, context);
-		const dir = await mkdtemp(join(tmpdir(), "p4-backup-restart-"));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-restart-")));
 		let t = first;
 		try {
 			await asOwner(t, (backup, ctx) => backup.setEnabled(true, ctx));

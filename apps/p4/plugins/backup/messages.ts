@@ -17,6 +17,7 @@ export const messages = backupPlugin.messages({
 		tickManage: "Manage",
 		enabled: "Back up this Pi",
 		where: "Where backups go",
+		saveRecoveryKey: "Save your recovery key somewhere safe; you'll need it to restore your logins.",
 		newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",
 		chooseTarget: "Choose",
 		otherTarget: (type: string) => `A target of type ${type}`,
@@ -43,7 +44,7 @@ export const messages = backupPlugin.messages({
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",
 		restoreTitle: "Restore a Pi",
-		restoreWhy: "Bring back one of your Pis from its backup.",
+		restoreWhy: "Restore a Pi from its backup",
 		restoreFolder: "A folder",
 		restoreOnMachine:
 			"A backup folder is on one of this Pi's machines. If it's on a machine you skipped, add that machine first.",
@@ -69,6 +70,11 @@ export const messages = backupPlugin.messages({
 							: `last backed up ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
 		restoreUnnamed: "A Pi",
+		restoreKey: "Recovery key",
+		restoreKeyNote: "Optional: the old Pi's recovery key keeps its logins. Without it, you sign in to each again.",
+		restoreKeyShow: "Show",
+		restoreKeyHide: "Hide",
+		restoreKeyWrong: "That key doesn't open this backup's logins. Nothing changed: this Pi is still new.",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",
 		radiusSignedOut: "This Pi is not signed in to Radius now.",

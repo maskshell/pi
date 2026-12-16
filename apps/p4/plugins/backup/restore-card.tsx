@@ -1,6 +1,9 @@
-// The owner's restore card (`RestoreBackup`), on a new Pi only: where the backup is, whose, then Restore.
-// The Pis found are shown by the machine each ran on, when it last backed up and how many sessions a restore takes:
-// what a person tells two Pis of one machine apart by, where a device id would be a random string.
+// The owner's restore card (`RestoreBackup`), on a new Pi only, compact and unpadded (Home's box pads it): where the
+// backup is, whose, then Restore, with the old Pi's recovery key typed when the owner has it (optional, hidden as a
+// credential's field is, with Show; forgotten when the owner leaves the step; a key that opens none of the backup's
+// logins refuses the restore). The Pis found are shown by the machine each ran on, when it last backed up and how many
+// sessions a restore takes: what a person tells two Pis of one machine apart by, where a device id would be a random
+// string.
 //
 // The restore runs on the server whether or not the page stays. A stuck one (its mark couldn't be removed) says so: the
 // Pi's next start may become the restored Pi. Once staged, the card waits for the page's connection to go and come back
@@ -10,10 +13,11 @@
 // A backup folder is on one of the Pi's machines, so the card also lists and adds machines: a folder on a machine
 // skipped in the first start's Machines step needs that machine first.
 
-import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Card, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	type Access,
 	AddThing,
@@ -21,6 +25,7 @@ import {
 	type Held,
 	PageConnection,
 	RowList,
+	RowNote,
 	useAction,
 	useMe,
 	useMessages,
@@ -36,6 +41,7 @@ import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { useEffect, useRef, useState } from "react";
 import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./restore-card.module.css";
 
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
 export function RestoreCard() {
@@ -61,9 +67,9 @@ export function RestoreCard() {
 function Failed({ error }: { readonly error: string }) {
 	const { t } = useMessages(messages);
 	return (
-		<Card data-backup-restore="">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
 				<ErrorLine text={error} />
@@ -131,7 +137,16 @@ function Steps({
 	const latestLook = useRef<AbortController | undefined>(undefined);
 	const { overlap } = action;
 	const [isNew, setIsNew] = useState<boolean>();
-	const [step, setStep] = useState<Step>({ kind: "where" });
+	const [step, setStepTo] = useState<Step>({ kind: "where" });
+	// The old Pi's recovery key, typed before Restore (empty: none), hidden unless shown, as a credential's field is.
+	const [key, setKey] = useState("");
+	const [keyShown, setKeyShown] = useState(false);
+	// Leaving the step (Back, another target) forgets the key typed there.
+	const setStep = (next: Step) => {
+		setKey("");
+		setKeyShown(false);
+		setStepTo(next);
+	};
 	// Asked once per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is
 	// caught by `restore`, which asks again). A read, not a press: one asked again while the last is out (a new grant,
 	// StrictMode's replayed effect) overlaps it (`run` would answer busy), the earlier one aborted at its effect's
@@ -179,48 +194,74 @@ function Steps({
 	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
 	const restore = (target: TargetChoice, device: string) =>
-		restoring.run((ctx) => manage.restore({ target, device }, ctx));
+		restoring.run((ctx) =>
+			manage.restore({ target, device, ...(key.trim() === "" ? {} : { key: key.trim() }) }, ctx),
+		);
 	return (
-		<Card data-backup-restore="">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
-					{t("restoreTitle")}
-				</Heading>
+		<Card padded={false} data-backup-restore="">
+			<Stack align="stretch" gap="small">
 				{progress.kind === "failed" ? <ErrorLine text={problemText(progress.problem)} /> : null}
 				{step.kind === "where" ? (
 					<>
-						<Text>{t("restoreWhy")}</Text>
-						<RestoreMachines pi={pi} />
-						<Stack align="start" direction="row" gap="small">
-							<LocationPicker
-								empty={messages.message("restoreFolder")}
-								look="pill"
-								onChange={fromFolder}
-								value={null}
-								workspace={pi}
-							/>
-							<Button
-								data-backup-restore-radius=""
-								disabled={looking.pending}
-								onClick={() => look({ type: "radius", settings: {} })}
-							>
-								{t("radius")}
-							</Button>
+						{/* One line, its words then where the backup is, wrapping under each other where the card is narrow. */}
+						<Stack align="center" direction="row" gap="auto" wrap="wrap">
+							<Text>{t("restoreWhy")}</Text>
+							<Stack align="center" className={styles.actions} direction="row" gap="small">
+								<LocationPicker
+									empty={messages.message("restoreFolder")}
+									look="pill"
+									onChange={fromFolder}
+									value={null}
+									workspace={pi}
+								/>
+								<RadiusButton
+									onClick={() => look({ type: "radius", settings: {} })}
+									pending={looking.pending}
+									pi={pi}
+								/>
+							</Stack>
 						</Stack>
+						<RestoreMachines pi={pi} />
 					</>
 				) : step.backups.length === 0 ? (
-					<>
+					<Stack align="center" direction="row" gap="auto" wrap="wrap">
 						<Text data-backup-restore-none="">{t("restoreNone")}</Text>
-						<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
-					</>
+						<Button density="compact" hierarchy="secondary" onClick={() => setStep({ kind: "where" })}>
+							{t("restoreBack")}
+						</Button>
+					</Stack>
 				) : (
 					<>
 						<Text>{t("restoreWhose")}</Text>
-						<Stack align="start" gap="small">
+						<Stack align="center" direction="row" gap="small">
+							<Input
+								aria-label={t("restoreKey")}
+								autoComplete="off"
+								data-backup-restore-key=""
+								onChange={(event) => setKey(event.currentTarget.value)}
+								placeholder={t("restoreKey")}
+								spellCheck={false}
+								type={keyShown ? "text" : "password"}
+								value={key}
+							/>
+							<Button
+								data-backup-restore-key-show=""
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => setKeyShown(!keyShown)}
+								type="button"
+							>
+								{keyShown ? t("restoreKeyHide") : t("restoreKeyShow")}
+							</Button>
+						</Stack>
+						<RowNote>{t("restoreKeyNote")}</RowNote>
+						<Stack align="end" gap="small">
 							{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 								<Button
 									data-backup-restore-device={device}
+									density="compact"
 									disabled={looking.pending || restoring.pending}
+									hierarchy="secondary"
 									key={device}
 									onClick={() => restore(step.target, device)}
 								>
@@ -233,7 +274,9 @@ function Steps({
 									)}
 								</Button>
 							))}
-							<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
+							<Button density="compact" hierarchy="tertiary" onClick={() => setStep({ kind: "where" })}>
+								{t("restoreBack")}
+							</Button>
 						</Stack>
 					</>
 				)}
@@ -257,9 +300,9 @@ function Pulling({
 	const { t } = useMessages(messages);
 	const cancelling = useAction(manage);
 	return (
-		<Card data-backup-restore="pulling">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="pulling">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
 				<Text data-backup-restore-progress="">{t("restorePulling", done, total)}</Text>
@@ -288,9 +331,9 @@ function Stuck({ problem }: { readonly problem: Problem }) {
 	const { t } = useMessages(messages);
 	const problemText = useProblemText();
 	return (
-		<Card data-backup-restore="stuck">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="stuck">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
 				<ErrorLine text={problemText(problem)} />
@@ -310,14 +353,45 @@ function useProblemText(): (problem: Problem) => string {
 function Restored() {
 	const { t } = useMessages(messages);
 	return (
-		<Card data-backup-restore="staged">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="staged">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
 				<ReloadWhenBack />
 			</Stack>
 		</Card>
+	);
+}
+
+/** What the Radius button reads of the Radius thing: its sign-in. */
+const ACCOUNT = ["account"] as const;
+
+/** Restore from Radius, once Pi `pi` is signed in to Radius; nothing before (nor while the Radius plugin is off). */
+function RadiusButton({
+	pi,
+	pending,
+	onClick,
+}: {
+	readonly pi: WorkspaceId;
+	readonly pending: boolean;
+	readonly onClick: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const listed = useThings(pi, { kind: RadiusAccount });
+	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
+	const hold = useThing(RadiusAccount, pi, row === undefined ? undefined : idOf(RadiusAccount, row), ACCOUNT);
+	if (hold.kind !== "ready" || hold.held.data.account.status !== "signedIn") return null;
+	return (
+		<Button
+			data-backup-restore-radius=""
+			density="compact"
+			disabled={pending}
+			hierarchy="secondary"
+			onClick={onClick}
+		>
+			{t("radius")}
+		</Button>
 	);
 }
 

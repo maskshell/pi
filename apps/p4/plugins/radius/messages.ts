@@ -27,7 +27,10 @@ export const messages = radiusPlugin.messages({
 			"Radius models, tools, machines and remote access stop until you sign in again. Model providers with their own sign-in keep working.",
 		signOutConfirm: "Sign out",
 		setupTitle: "Radius",
-		setupWhy: "Open this Pi from anywhere, with Radius models, your machines and backups.",
+		setupConnect: "Connect your Radius account",
+		setupAnywhere: "Link this Pi and open it from anywhere",
+		setupModels: "Use your Radius subscription and model providers",
+		setupMachines: "Reach your machines and backups",
 		notNow: "Not now",
 		laterSignInLine: "Not signed in to Radius.",
 		laterRemoteLine: "Remote access is off.",
@@ -64,7 +67,6 @@ export const messages = radiusPlugin.messages({
 		modelsSignIn: "Radius models use this Pi's sign-in: sign in under Global → Radius.",
 		/** Radius's models in Pi while pi-ai's Radius provider can't be read. */
 		modelsUnlisted: "Radius's models can't be listed right now.",
-		modelsNoRefresh: "Radius's models aren't refreshed here.",
 		toolsSwitch: "Add Radius tools to Pi",
 		toolsHint:
 			"An MCP server named radius shows in Pi while this Pi is signed in to Radius, so agents can use Radius's tools. Deleting it in Pi turns this off. Turning this off deletes it.",

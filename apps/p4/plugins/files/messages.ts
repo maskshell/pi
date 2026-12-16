@@ -1,10 +1,7 @@
 // The files plugin's texts people see, imported by the server's refusals and by every facet that renders.
 
-import { formatNumber } from "@earendil-works/p4/v1";
+import { formatBytes } from "@earendil-works/p4/v1";
 import { filesPlugin } from "./plugin.ts";
-
-/** A size's number: at most one decimal. */
-const ONE_DECIMAL: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
 
 /** The files plugin's texts, by key. */
 export const messages = filesPlugin.messages({
@@ -12,6 +9,8 @@ export const messages = filesPlugin.messages({
 		title: "Files",
 		/** The File pane's name: one file shown by its viewers. */
 		fileTitle: "File",
+		/** Browse files, the command (`files-commands.tsx`). */
+		browseFiles: "Browse files",
 		/** The File pane without a file (an address naming none). */
 		noFile: "No file is open.",
 		/** The File pane at a folder (a folder's mention), and how it opens it in the Files pane. */
@@ -26,10 +25,10 @@ export const messages = filesPlugin.messages({
 		/** The question before an upload replaces a file of its name. */
 		replaceShort: "Already there",
 		replaceYes: "Replace",
-		/** An upload under way: how much of it went. */
-		sentOf: (sent: string, size: string) => `${sent} of ${size}`,
-		/** A size: its number (at most one decimal) and its unit (`B`, `KB`, ...). */
-		size: (value: number, unit: string) => `${formatNumber(value, ONE_DECIMAL)} ${unit}`,
+		/** An upload under way: how much of it went, in bytes. */
+		sentOf: (sent: number, size: number) => `${formatBytes(sent)} of ${formatBytes(size)}`,
+		/** A size in bytes, in the language read (`formatBytes`: "21 bytes", "1.5 kB"). */
+		size: (bytes: number) => formatBytes(bytes),
 		uploadProgress: (name: string) => `Uploading ${name}`,
 		cancelUpload: (name: string) => `Cancel the upload of ${name}`,
 		dismissUpload: (name: string) => `Dismiss the upload of ${name}`,
@@ -47,11 +46,17 @@ export const messages = filesPlugin.messages({
 		 * …").
 		 */
 		attachRefused: "you may not upload to this machine",
+		attachNowhere: "no machine to upload to",
 		attachLost: "connection lost",
 		attachAnswered: (status: number) => `the machine answered ${status}`,
 		tooLarge: "This file can't be shown here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",
+		/** A picture's press, opening it full screen; the full screen's buttons. */
+		pictureShow: (name: string) => `View ${name}`,
+		pictureActions: "Actions",
+		pictureOpen: "Open in tab",
+		pictureClose: "Close",
 		/** A file whose bytes didn't come. */
 		loadFailed: "This file can't be loaded.",
 		/** A sound or video its element can't play. */

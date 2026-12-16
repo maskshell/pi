@@ -1,8 +1,9 @@
 // Prompt cache warming on a session's worker: before the cache entry a conversation's last request wrote expires, that
 // request is sent again with a one-token cap, while pi-ai's policy says it pays off. The request is remembered by its
-// response because only a byte-identical prompt hits the cache; a refresh goes through the harness's current `Models`,
-// so it takes the provider's auth at that moment and Use taken back refuses it. Nothing is durable: a reload or the
-// worker's stop ends every run, and the next response starts warming again.
+// response because only a byte-identical prompt hits the cache; a refresh goes through the current held providers with
+// Use (`WarmingHost.models`), so it takes the provider's auth at that moment and Use taken back refuses it. No hook's
+// `HookApi` is kept past its call: it holds its generation's agent, and with it every tool of the turn. Nothing is
+// durable: a reload or the worker's stop ends every run, and the next response starts warming again.
 //
 // Every time is counted from the entry: a request's entry is written when it is sent, and a refresh's when the refresh
 // is sent, only once it answered. A refresh is sent before the entry's safe deadline (pi-ai's delay plus half the margin
@@ -11,14 +12,14 @@
 // the deadlines and the current model definition (`dispatchable`: a tier changed or dropped, the hour passed, or prices
 // no longer paying off in the run's phase refuse the refresh, whose error ends the run). A run ends at the earlier of
 // its entry's end and its phase's limit (the hour after its request, the half hour once idle), whatever is under way
-// then; a failed refresh ends it too. A warmed conversation's live doc is followed until the run that answered ends
-// there (told by its first entry: the next run may start in the same commit): a subagent's conversation (not
-// top-level) stops warming then, nobody answers it; a top-level one goes idle.
+// then; a failed refresh ends it too. When the run that answered ends (Durable's `onRunEnd`, which comes before any hook
+// of the conversation's next run, also one started in the same commit), a subagent's conversation (not top-level) stops
+// warming, nobody answers it; a top-level one goes idle.
 // A request of the conversation, and its compaction (whose summary is a request of the same model), end its run before
 // they are sent (Durable's `beforeRequest`, `beforeCompact`), so a refresh never overlaps them.
 
 import { isDeepStrictEqual } from "node:util";
-import { BACKGROUND_CONTEXT, type Context, reportError, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
 import {
 	type Api,
 	type AssistantMessage,
@@ -28,7 +29,6 @@ import {
 	type CacheWarmingPhase,
 	CompactionTask,
 	type ConversationId,
-	type DocumentWatch,
 	type Extension,
 	evaluateCacheWarming,
 	GenerationTask,
@@ -36,13 +36,12 @@ import {
 	getCacheWarmingRequestOptions,
 	getPromptCacheTtlMs,
 	type Harness,
-	type HookApi,
 	hook,
 	isCacheWarmingReplayable,
 	LiveDoc,
-	type LiveState,
 	type Message,
 	type Model,
+	type Models,
 	recordUsage,
 	type SimpleStreamOptions,
 } from "@earendil-works/p4/v1/worker";
@@ -66,6 +65,11 @@ export type WarmingHost = {
 	warm(provider: ProviderId): boolean;
 	/** The session's Durable harness (`undefined`: not open, or closing). */
 	harness(): Harness | undefined;
+	/**
+	 * The `Models` a refresh goes through now: the providers of the model providers held with Use, under their ids, as
+	 * the harness's `Models` has them (the request's options carry the client identity the harness gave it).
+	 */
+	models(): Models;
 	/** Counts the conversations being warmed: a count keeps the worker alive. */
 	busy(delta: number): void;
 };
@@ -88,14 +92,14 @@ type Run = {
 	/** When the cache entry was last written: the request's send, then each answered refresh's. */
 	entryAt: number;
 	/**
-	 * `streaming` until the conversation's run is seen to end (its live doc followed meanwhile), then `idle`: the half
-	 * hour after the request is its limit from then on. Never back: a later run ends this one at its first request.
+	 * `streaming` until the conversation's run ends (`onRunEnd`), then `idle`: the half hour after the request is its
+	 * limit from then on. Never back: a later run ends this one at its first request.
 	 */
 	phase: CacheWarmingPhase;
 	/** Whether the conversation is top-level (no owner: never changes), read once, when first needed (`#top`). */
 	top?: Promise<boolean>;
-	/** The follow of the conversation's live doc: cancelled when the run ends, or as its conversation's run ends. */
-	readonly follow: { readonly context: Context; readonly cancel: () => void };
+	/** `top`'s answer once read, so the run's end acts on it at once (`#ended`). */
+	topLevel?: boolean;
 	/** Aborts the refresh in flight; aborted once the run ends. */
 	readonly controller: AbortController;
 	/** The next refresh. */
@@ -115,13 +119,11 @@ export class CacheWarming {
 	readonly #runs = new Map<ConversationId, Run>();
 	/** Each run with a refresh sent, by its refreshes' signal: `dispatchable` checks it where a refresh is dispatched. */
 	readonly #refreshing = new WeakMap<AbortSignal, Run>();
-	/**
-	 * The newest hook call's `HookApi`, whose `models` reads the harness's current `Models` at each access: one for the
-	 * worker, so no run keeps a finished task's for its hour.
-	 */
-	#api: HookApi | undefined;
 	#closed = false;
-	/** Durable's hooks: each response starts its run, each request ends the one before (one array for every give). */
+	/**
+	 * Durable's hooks: each response starts its run, each request ends the one before, and the conversation's run's end
+	 * settles it (one array for every give).
+	 */
 	readonly hooks: Extension["hooks"];
 
 	/** Warming bound to `host`. */
@@ -131,13 +133,17 @@ export class CacheWarming {
 			hook(GenerationTask, {
 				// Durable marked `pi.live.generation` before this: a refresh starting from here on sees it.
 				beforeRequest: (_request, api) => {
-					this.#api = api;
 					this.#end(api.conversationId);
 					return undefined;
 				},
 				afterResponse: (message, api) => {
-					this.#api = api;
 					this.#start(api.conversationId, message);
+				},
+				// The run that answered ended: any warmed run of the conversation is its, as the next run's first request
+				// ends that one, and Durable reports a run's end before the next run asks any hook.
+				onRunEnd: (_end, api) => {
+					const run = this.#runs.get(api.conversationId);
+					if (run !== undefined) this.#ended(run);
 				},
 			}),
 			// A compaction's summary is a request of the conversation's model too: it ends the run before it is sent.
@@ -242,59 +248,41 @@ export class CacheWarming {
 			startedAt: at,
 			entryAt: at,
 			phase: "streaming",
-			follow: withCancel(BACKGROUND_CONTEXT),
 			controller: new AbortController(),
 		};
 		this.#runs.set(conversationId, run);
 		this.#host.busy(1);
 		this.#arm(run);
-		void this.#follow(run);
 	}
 
 	/**
-	 * Follows `run`'s conversation's live doc until the run that answered ends there, then settles `run`. That run is
-	 * told by its first entry (assigned once, while it goes on, if it had none): Durable may end it and start the next
-	 * (a queued input) in one commit, so a run with another first entry is its end too. A follow that can't be made ends
-	 * `run` (its limit couldn't be kept).
+	 * `run`'s conversation's run ended: `run` is idle from now on, so a refresh awaiting its dispatch is judged by the idle
+	 * policy at once (`dispatchable`). Whether the conversation is top-level is known once a refresh was prepared
+	 * (`#phase` read it), and then decided here too; otherwise it is read first, and a refresh prepared meanwhile already
+	 * sees the run idle.
 	 */
-	async #follow(run: Run): Promise<void> {
-		let watch: DocumentWatch<LiveState> | undefined;
-		try {
-			watch = await run.harness.watchDoc(LiveDoc, run.conversationId, run.follow.context);
-		} catch (error) {
-			if (run.follow.context.abortSignal?.aborted !== true && this.#host.harness() === run.harness)
-				reportError("providers: following a warmed conversation", error, BACKGROUND_CONTEXT);
-			this.#stop(run);
-			return;
-		}
+	#ended(run: Run): void {
+		if (run.phase === "idle") return;
+		run.phase = "idle";
+		if (run.topLevel === undefined) void this.#settled(run);
+		else this.#idle(run, run.topLevel);
+	}
+
+	/**
+	 * Settles an idle `run` once its conversation's owner is read: a conversation that isn't top-level (a subagent's) is
+	 * done, nobody answers it, so its warming ends; a top-level one is limited to the half hour after its request, ending
+	 * now when its next refresh would come after that.
+	 */
+	#idle(run: Run, top: boolean): void {
 		if (!this.#current(run)) return;
-		const origin = watch?.value.run;
-		if (watch === undefined || origin === undefined) return this.#settled(run);
-		let { first, taskId } = origin;
-		watch.start(async (call) => {
-			if (call.kind !== "value") return;
-			const now = call.value.run;
-			// The same run: its first entry kept, or assigned now by the task that holds it (a run begun without one).
-			const same = now !== undefined && (now.first === first || (first === undefined && now.taskId === taskId));
-			if (!same) return this.#settled(run);
-			first = now.first;
-			taskId = now.taskId;
-		});
+		if (!top || run.entryAt + run.delayMs > run.startedAt + CACHE_WARMING_MAX_IDLE_AGE_MS) this.#stop(run);
+		else this.#armEnd(run);
 	}
 
-	/**
-	 * `run`'s conversation's run ended: its follow ends; a conversation that isn't top-level (a subagent's) is done,
-	 * nobody answers it, so its warming ends at once; a top-level one goes idle, its limit the half hour after its
-	 * request, ending now when its next refresh would come after that.
-	 */
+	/** `#idle()` for a run whose conversation's owner is not read yet. */
 	async #settled(run: Run): Promise<void> {
-		run.follow.cancel();
 		try {
-			const top = await this.#top(run);
-			if (!this.#current(run) || run.phase === "idle") return;
-			run.phase = "idle";
-			if (!top || run.entryAt + run.delayMs > run.startedAt + CACHE_WARMING_MAX_IDLE_AGE_MS) this.#stop(run);
-			else this.#armEnd(run);
+			this.#idle(run, await this.#top(run));
 		} catch (error) {
 			// A harness closing refuses its reads: that ends the run, no failure.
 			if (this.#host.harness() === run.harness)
@@ -356,12 +344,13 @@ export class CacheWarming {
 		let message: AssistantMessage | undefined;
 		try {
 			const { model, messages, options } = run.request;
-			const models = this.#api?.models;
-			message = await models?.completeSimple(
-				model,
-				{ messages: [...messages] },
-				getCacheWarmingRequestOptions(options ?? {}, run.controller.signal),
-			);
+			message = await this.#host
+				.models()
+				.completeSimple(
+					model,
+					{ messages: [...messages] },
+					getCacheWarmingRequestOptions(options ?? {}, run.controller.signal),
+				);
 		} catch (error) {
 			if (!run.controller.signal.aborted)
 				reportError("providers: a prompt cache refresh", error, BACKGROUND_CONTEXT);
@@ -415,6 +404,7 @@ export class CacheWarming {
 		const top = await this.#top(run);
 		const live = await harness.snapshot(LiveDoc, conversationId, context);
 		if (live?.generation !== undefined || live?.compactions !== undefined) return undefined;
+		// `onRunEnd` makes `run` idle; a run gone from `pi.live` has ended already, its hook just not delivered yet.
 		if (run.phase === "streaming" && live?.run !== undefined) return "streaming";
 		return top ? "idle" : undefined;
 	}
@@ -440,7 +430,10 @@ export class CacheWarming {
 		run.top ??= topLevel(
 			{ commit: run.harness.commit.bind(run.harness), conversationId: run.conversationId },
 			BACKGROUND_CONTEXT,
-		);
+		).then((top) => {
+			run.topLevel = top;
+			return top;
+		});
 		return run.top;
 	}
 
@@ -469,7 +462,6 @@ function end(run: Run): void {
 	clearTimeout(run.timer);
 	clearTimeout(run.ends);
 	run.controller.abort();
-	run.follow.cancel();
 }
 
 /**

@@ -1,10 +1,10 @@
 // Radius's models in Pi (`RadiusModels`) and the switch that keeps them: made at sign-in by default, a stable id even
 // after deletion by hand, a sign-in that belongs to Global Radius (never the provider's own, nor a Radius login's), a
-// deletion refused in an archived place leaving the switch on, no models and no load with a gateway this Pi can't use,
+// deletion refused in an archived place leaving the switch on (the switch's store-only write, `writeSwitch`, answering
+// before that pass and its refusal, `setOn` with it), no models and no load with a gateway this Pi can't use,
 // and a store whose version 1 kept a `pi.providers.radius` provider over the sign-in (made, or its make interrupted).
 
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
@@ -41,7 +41,6 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { signInRadius, vaultSeeded } from "../../../test/radius-stand-in.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusModels } from "../contract.ts";
@@ -53,25 +52,6 @@ import { MODELS_KEY, ProviderSync } from "../provider-sync.ts";
 import { RadiusModelsOffered } from "../radius-models.ts";
 import { BEARER, startRadius } from "./radius.ts";
 import { accessUntil, type RadiusWorld, radiusWorld } from "./radius-world.ts";
-
-// pi-ai ships Radius's models for Radius's own gateway only: at the stand-in's, its Radius provider lists these.
-(globalThis as { radiusTestModels?: unknown }).radiusTestModels = fauxProvider({
-	provider: "radius",
-	models: [{ id: "radius-chat" }],
-}).provider.getModels();
-registerHooks({
-	resolve(specifier, hookContext, next) {
-		if (specifier !== "@earendil-works/pi-ai/providers/radius" || hookContext.parentURL?.startsWith("data:"))
-			return next(specifier, hookContext);
-		const real = JSON.stringify(next(specifier, hookContext).url);
-		const source = `import { radiusProvider as real } from ${real};
-export function radiusProvider(options) {
-	const provider = real(options);
-	return { ...provider, getModels: () => globalThis.radiusTestModels };
-}`;
-		return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
-	},
-});
 
 /** pi-ai's Radius model provider kind (the providers plugin's): a Radius login, with a sign-in of its own. */
 const RadiusLogin = builtInKindOf(RADIUS_PROVIDER)!;
@@ -128,10 +108,10 @@ describe("Radius's models in Pi", () => {
 			assert.equal(ref.info.value.status, "signedIn");
 			assert.equal(ref.info.value.method, "oauth");
 			const models = await ref.models.watch(ctx);
-			assert.deepEqual(
-				models.value.rows.map(({ model }) => model),
-				["radius-chat"],
-				"Radius's models offered",
+			await until(
+				ref.models,
+				(now) => now.rows.some(({ model }) => model === "radius-chat"),
+				within("the gateway's models offered", ctx),
 			);
 			const definitions = (await w.t.host.registry(ModelDefinitions, ctx)).value.get(RadiusModels.name)!.value;
 			assert.equal(
@@ -256,6 +236,24 @@ describe("Radius's models in Pi", () => {
 		assert.equal(
 			(await store.placesIn(workspace, context)).some((row) => row.thing === thing),
 			false,
+		);
+	});
+
+	it("answer a store-only switch write (writeSwitch) before its pass: a refused deletion fails setOn, not it", async () => {
+		await w.signIn();
+		await waitForModels();
+		const store = await thingsStore(w.t.host, context);
+		const workspace = await w.workspace(ids.session("s"));
+		await store.move({ workspace, from: w.pi, thing }, context);
+		await store.setArchived({ parent: w.pi, workspace, archived: true }, context);
+		const sync = await w.t.host.get(ProviderSync, {}, context);
+		await assert.rejects(sync.setOn({ on: false }, context), "setOn answers with its pass's refusal");
+		assert.equal(await sync.writeSwitch({ on: false }, context), null, "answered once written");
+		// Its pass, refused the same way, leaves the switch on.
+		await until(sync.on, (on) => on, within("the switch on", context));
+		assert.ok(
+			(await store.placesIn(workspace, context)).some((row) => row.thing === thing),
+			"still there",
 		);
 	});
 });

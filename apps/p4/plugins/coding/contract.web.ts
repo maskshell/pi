@@ -85,7 +85,11 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 	{ version: 1 },
 );
 
-/** A menu item of the rail's rows: on every row, or where `appliesTo` holds; `order` 50-89 sits between the base's. */
+/**
+ * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Archive 5,
+ * Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after the base's;
+ * Delete… always last), 70-89 its usual place.
+ */
 export type RailAction = {
 	readonly id: string;
 	readonly title: MessageData;
@@ -135,13 +139,21 @@ export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
 export type StartComposerProps = {
 	readonly place: WorkspaceId;
-	/** Called with the session its first message made, once sent; left out, the session opens (`useLinks().open`). */
+	/**
+	 * Called with the session its first message made, once sent while the composer still shows; left out, the session
+	 * opens (`useLinks().open`).
+	 */
 	readonly onStarted?: ((session: SessionId) => void) | undefined;
 };
 
 /**
  * The coding app's start composer (`start-composer.tsx`): "What do you want to do?", where the session is made and
- * works, the first-login ask, and the composer whose first message makes the session there.
+ * works, the first-login ask, and the composer whose first message makes the session there (its files held until
+ * then, uploaded into that session). Layout for the placing view: it brings its own column, the conversation's
+ * (`TranscriptColumn`), so it fills its place's width (a place sized to its content gives it none) and its composer
+ * stands where a session's does when its place is as wide as a session's view and adds no side inset of its own (the
+ * coding app's start screen; a project's view in the app keeps the app's inset under its header, 16px in at each side
+ * in a narrow view).
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
 

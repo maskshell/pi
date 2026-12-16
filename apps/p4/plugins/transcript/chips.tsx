@@ -320,7 +320,10 @@ function ChipView(props: { readonly chip: MessageChip }) {
 /**
  * A file from this browser on its way (Max's File chip): "Upload › name", its place quieter (Elanor's chip quiets a
  * label before another), the name in the secondary colour over a bar filling at its foot while it uploads (Elanor's
- * `Chip.Progress`, its labels quieted by Elanor); failed, the negative hue and why in its tooltip.
+ * `Chip.Progress`, its labels quieted by Elanor); held until the send, its size after the name and "Uploads when you
+ * send" in its tooltip; failed, the negative hue and why in its tooltip. The size is no `Chip.Label`: Elanor caps
+ * every label before another at half the chip, so the name would be cut there while the chip kept the width of the
+ * whole name, empty after the size.
  */
 function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly uploads: DraftUploads }) {
 	const { t } = useMessages(messages);
@@ -337,7 +340,9 @@ function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly
 					variant="soft"
 				/>
 			}
-			tooltip={failed ? t("uploadFailedTip", state.why) : chip.label}
+			tooltip={
+				failed ? t("uploadFailedTip", state.why) : state?.kind === "pending" ? t("uploadsAtSend") : chip.label
+			}
 		>
 			<Chip.Icon>
 				<UploadFileIcon />
@@ -345,6 +350,11 @@ function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly
 			<Chip.Label>{t("upload")}</Chip.Label>
 			<Chip.Separator />
 			<Chip.Label>{chip.label}</Chip.Label>
+			{state?.kind === "pending" ? (
+				<span className={styles.uploadSize} data-upload-size="">
+					{t("fileSize", state.size)}
+				</span>
+			) : null}
 			{state?.kind === "uploading" ? (
 				<Chip.Progress
 					aria-label={t("uploading", chip.label)}

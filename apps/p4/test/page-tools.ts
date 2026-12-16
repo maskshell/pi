@@ -1,11 +1,13 @@
 // p4's own page tests' tools (built-in plugins' tests and the base's; not public): the frame recorder and its gate
 // (`/v1/testing`'s `pageWorld` records with it too), every value an attribute takes, the history calls a page makes, a
-// target's address and the wait for it, a click on what is drawn for good, the looks every component case is drawn at,
-// and the matrix of a component on the things probe (`onEveryPage`).
+// target's address and the wait for it, Pi's Settings face (a page that passes through) and the person's own modal
+// route over a page, a click on what is drawn for good, a pick from a session area's "+" menu, the looks a page can be
+// drawn in, and a component's browser runs on the things probe (`onPages`).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
+import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	DESKTOP,
 	type OpenedPage,
@@ -14,6 +16,7 @@ import {
 	PHONE,
 	pageWorld,
 	SHOTS,
+	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import type { Paged } from "../src/api/v1/testing/frames.ts";
@@ -41,13 +44,19 @@ export const THINGS_PROBE = "test/plugins/things-probe";
 /** How a page is drawn: its viewport and the system's colour scheme. */
 export type Look = { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" };
 
-/** The looks a page is drawn in: the desktop's and the phone's widths, each light and dark. */
+/** The desktop's width, light: the look of a run whose assertions need no other. */
+export const DESKTOP_LIGHT: Look = { viewport: DESKTOP, colorScheme: "light" };
+
+/** The looks a page can be drawn in: the desktop's and the phone's widths, each light and dark. */
 export const LOOKS: readonly Look[] = [
-	{ viewport: DESKTOP, colorScheme: "light" },
+	DESKTOP_LIGHT,
 	{ viewport: DESKTOP, colorScheme: "dark" },
 	{ viewport: PHONE, colorScheme: "light" },
 	{ viewport: PHONE, colorScheme: "dark" },
 ];
+
+/** A component's browser case's checks on its page world, for its reader `role`. */
+export type PageCheck = (w: PageWorld, role: PageWorldAs) => Promise<void>;
 
 /** One run of a component's browser case: who the page is for, and its look. */
 export type PageRun = { readonly as: PageWorldAs; readonly look: Look };
@@ -58,34 +67,38 @@ export type PageRun = { readonly as: PageWorldAs; readonly look: Look };
  */
 export const EVERY_ROLE: readonly PageRun[] = (["owner", "editor", "guest"] as const).map((as) => ({
 	as,
-	look: { viewport: DESKTOP, colorScheme: "light" },
+	look: DESKTOP_LIGHT,
 }));
 
 /**
  * A component's browser case (testing.md, "UI tests"): `check` on a page world of its own on the things probe, one
  * `it` per run of `runs` (those whose assertions differ: who reads, or the width a step needs); every run ends with a
- * screenshot (`SHOTS`) and with nothing logged as an error by the page or reported by the server.
+ * screenshot (`SHOTS`), the page left (`browser.leave()`, so what its mounted components read and never used is
+ * reported), and with nothing logged as an error by the page or reported by the server.
  */
-export function onPages(
-	component: string,
-	runs: readonly PageRun[],
-	check: (w: PageWorld, role: PageWorldAs) => Promise<void>,
-): void {
-	for (const { as: role, look } of runs) {
-		const { viewport, colorScheme } = look;
-		const named = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`${component} as the ${role} (${named})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
-			try {
-				await check(w, role);
-				await w.page.browser.screenshot(join(SHOTS, `${component}-${role}-${named.replace(", ", "-")}.png`));
-				assert.deepEqual(w.page.browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
+export function onPages(component: string, runs: readonly PageRun[], check: PageCheck): void {
+	for (const run of runs)
+		it(`${component} as the ${run.as} (${lookName(run.look)})`, () => onPage(component, run, check));
+}
+
+/** One run of `onPages` (see there): rejects with its failure. */
+export async function onPage(component: string, { as: role, look }: PageRun, check: PageCheck): Promise<void> {
+	const { viewport, colorScheme } = look;
+	const w = await pageWorld({ plugins: [THINGS_PROBE], as: role, viewport, colorScheme });
+	try {
+		await check(w, role);
+		await w.page.browser.screenshot(join(SHOTS, `${component}-${role}-${lookName(look).replace(", ", "-")}.png`));
+		await w.page.browser.leave();
+		assert.deepEqual(w.page.browser.errors, []);
+		assert.deepEqual(w.page.server.errors, []);
+	} finally {
+		await w.close();
 	}
+}
+
+/** A look in words: its width's name and its scheme ("desktop, light"). */
+function lookName({ viewport, colorScheme }: Look): string {
+	return `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 }
 
 /**
@@ -169,6 +182,21 @@ export function pathTo(idList: readonly string[], rest = ""): string {
 	return `/w/${idList.join("/")}${rest}`;
 }
 
+/**
+ * Pi's Settings face (`/w/<pi>/settings`) on `page`'s server: a page drawn in the main area by no app, its address
+ * never corrected, so a test passing through a page (or wanting one of the chrome's with no app) moves exactly once.
+ */
+export async function piSettings(page: OpenedPage): Promise<string> {
+	const { pi } = await thingsStore(page.server.host, BACKGROUND_CONTEXT);
+	return pathTo([pi], "/settings");
+}
+
+/** The address of the person's own modal route (`pi.chrome.me`) at `section` (none: its start) over the page `page`. */
+export function meOver(page: string, section?: string): string {
+	const piece = section === undefined ? "" : `/${section}`;
+	return `${page}${page.includes("?") ? "&" : "?"}modal=pi.chrome.me${piece}`;
+}
+
 /** Waits until the page's address is `path`. */
 export async function at(page: OpenedPage, path: string): Promise<void> {
 	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
@@ -191,6 +219,15 @@ export async function press(w: { readonly page: Paged }, selector: string): Prom
 	})()`);
 	await w.page.browser.evaluate("delete window.__pressed");
 	await w.page.browser.click(selector);
+}
+
+/**
+ * Picks side entry `part` from a "+" menu of a session's area in the coding app: the "+" `add` finds (by default the
+ * first: a desktop's first group's, a phone's strip chip), then its item, each pressed once drawn for good.
+ */
+export async function addView(page: Paged, part: string, add = "[data-coding-add]"): Promise<void> {
+	await press({ page }, add);
+	await press({ page }, `[data-coding-add-menu] [data-coding-add-item='${part}']`);
 }
 
 /**

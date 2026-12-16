@@ -212,10 +212,10 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 2, "6415a0605eaad009"],
 			["pi.things.locate", 4, "af202b5d0a005dae"],
 			["pi.things.workspace", 5, "ddefd3eb7bc7908c"],
-			["pi.things.store", 17, "e5bd28d36441b596"],
+			["pi.things.store", 18, "e35654084435860d"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
-			["pi.things.picker-list", 2, "40a8dbfe732797db"],
-			["pi.things.agents-picker", 2, "bdece31863f17fd3"],
+			["pi.things.picker-list", 4, "66f1f23e33d2bdeb"],
+			["pi.things.agents-picker", 3, "74e22928398e7f57"],
 		]);
 	});
 });
@@ -248,8 +248,8 @@ describe("the lists' sources' contracts", () => {
 				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
 				["pi.things.thing-rows", 2, "758886128d6cca81"],
 				["pi.things.managed-rows", 2, "758886128d6cca81"],
-				["pi.things.picker-rows", 2, "915730a0c3e71131"],
-				["pi.things.agent-rows", 1, "12798f953ace8a08"],
+				["pi.things.picker-rows", 4, "db3a56c805cc0199"],
+				["pi.things.agent-rows", 2, "bf9ecb1fb9700d52"],
 			],
 		);
 	});
