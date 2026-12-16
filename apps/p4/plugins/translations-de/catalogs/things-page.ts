@@ -33,13 +33,26 @@ export const catalog = {
 		showHere: "Aktivieren",
 		thisPi: "Dieses Pi",
 		ownersOnly: "nur Eigentümer",
-		startApp: "Start-App",
-		startAppLine: "Was alle unter der Adresse dieses Pi sehen",
 		noneFoundHere: "Nichts gefunden.",
 		topFixed: "Oberste Ebene dieses Pi: Kann nicht verschoben oder archiviert werden.",
 		hidden: "Deaktiviert",
 		fixed: "Teil seines Arbeitsbereichs",
 		fixedLine: "Teil dieses Arbeitsbereichs: Kann nicht entfernt oder verschoben werden.",
+		keptPi: (file: string) =>
+			`Festgelegt in der Datei ${file} dieses Pi. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
+		keptAdmin: (file: string) => `Vom Administrator dieses Rechners in ${file} festgelegt.`,
+		keptOrganization: (file: string) => `Von deiner Organisation in ${file} festgelegt.`,
+		blockedByPolicy: (by: string) =>
+			by === "organization"
+				? "Von der Richtlinie deiner Organisation nicht erlaubt"
+				: "Von der Geräterichtlinie nicht erlaubt",
+		blockedChecking: "Wird geprüft",
+		blockedApplying: "Wird angewendet",
+		blockedUnapplied: (by: string) =>
+			by === "organization"
+				? "Die Richtlinie deiner Organisation kann nicht angewendet werden"
+				: "Die Geräterichtlinie kann nicht angewendet werden",
+		blockedNotAppliedHere: "Hier nicht angewendet",
 		notAvailable: "Nicht verfügbar",
 		appCannotShow: (app: string, place: string) => `${app} kann ${place} nicht anzeigen.`,
 		openDefault: "Mit Standardansicht öffnen",
@@ -105,7 +118,7 @@ export const catalog = {
 		sharingOptions: "Freigabeoptionen",
 		addPeople: "Zugriff hinzufügen",
 		addPeopleBack: "Zurück zur Freigabe",
-		addPeopleRecipient: "Empfänger",
+		grantAccess: "Zugriff gewähren",
 		pickerRecipientType: "Empfängertyp",
 		pickerPeople: "Personen",
 		pickerAgents: "Agenten",
@@ -123,12 +136,9 @@ export const catalog = {
 		pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
 		pickerMemberCount: (count: number) => (count === 1 ? "1 Mitglied" : `${count} Mitglieder`),
 		pickerAgentScope: "Der Zugriff gilt für den Hauptagenten und die Unteragenten dieser Sitzung.",
-		pickerAddSessionAgents: (name: string, role: string) => `Agenten aus „${name}“ als ${role} hinzufügen`,
 		clearRecipientSearch: "Empfängersuche leeren",
-		addPeopleAs: (name: string, role: string) => `Hinzufügen: ${name} als ${role}`,
-		pickerPluginGroup: (plugin: string) => `${plugin}-Gruppe`,
-		addAgentPrivate: (name: string) =>
-			`${name} wird privat: Personen mit geerbten Rollen sehen es nicht mehr, außer Admins.`,
+		addAgentPrivate:
+			"Pi macht diese Sitzung privat, um einzuschränken, wer die neuen Berechtigungen der Agenten nutzen kann. Nur Admins behalten geerbten Zugriff.",
 		inviteLinkOpen: "Einladungslink",
 		roleOf: (name: string) => `Rolle von ${name}`,
 		useInherited: (role: string, from: string) => `Geerbte Rolle verwenden (${role} ${from})`,
@@ -238,6 +248,14 @@ export const catalog = {
 			`Die Rollen und Gruppenmitgliedschaften von ${name} werden entfernt, die offenen Einladungslinks widerrufen und die Anmeldungen beendet. Was die Person erstellt hat, bleibt erhalten, ebenso die Rollen, die sie anderen gegeben hat.`,
 		removeAct: "Entfernen",
 		removeFromPiNote: "Entfernen nimmt die Person aus allen Orten; was sie erstellt hat, bleibt erhalten.",
+		revokeDirectAccess: "Direkten Zugriff entziehen",
+		revokeDirectAccessTitle: (name: string) => `Direkten Zugriff für ${name} entziehen?`,
+		revokeDirectAccessText: (provider: string) =>
+			`Dadurch werden direkte Berechtigungen in diesem Pi entfernt, auch für einzelne Objekte. Über Gruppen kann die Person weiterhin Zugriff haben. Synchronisierte Mitgliedschaften werden in ${provider} verwaltet.`,
+		managedRosterPerson: (provider: string) =>
+			`Verwaltet von ${provider}. Ändere dort die Organisationsmitgliedschaft.`,
+		managedRosterGroup: (provider: string) =>
+			`Verwaltet von ${provider}. Ändere dort die Gruppe und ihre Mitglieder.`,
 		ownerNotManaged: "Eigentümer können nicht entfernt oder abgemeldet werden. Entferne sie zuerst als Eigentümer.",
 		makeOwner: "Zum Eigentümer machen",
 		makeOwnerTitle: (name: string) => `${name} zum Eigentümer machen?`,

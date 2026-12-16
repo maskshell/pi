@@ -5,7 +5,6 @@ import { sessionsPlugin } from "./plugin.ts";
 /** The sessions plugin's texts, by key. */
 export const messages = sessionsPlugin.messages({
 	en: {
-		plugin: "Sessions",
 		agentTitle: "Agent",
 		defaultsTitle: "Session defaults",
 		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).
@@ -28,6 +27,12 @@ export const messages = sessionsPlugin.messages({
 		agentNameTaken: (name: string) => `A subagent named ${name} exists already.`,
 		noConversation: "This conversation is not one of this session's.",
 		tooManyMentions: (max: number) => `A message can mention at most ${max} people and things.`,
+		// A compaction asked by hand that made no summary: the conversation is short or compacted just now, or a plugin's
+		// hook declined it; no reason given, as it may be either.
+		nothingToCompact: "Nothing to compact yet.",
+		// Name the command: Durable's error already says what failed ("Summarization failed: …").
+		compactionFailed: (error: string) => `Compact context: ${error}`,
+		compactionRunning: "A compaction is already running.",
 		modelNotOffered: "This model is not offered to this session.",
 		modelNotOfferedHere: "This could not be made: its model is not offered here any more. Choose another.",
 		notFullPath: "The folder must be a full path.",
@@ -35,12 +40,8 @@ export const messages = sessionsPlugin.messages({
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "Sign in with ChatGPT, Claude, Copilot or an API key to start a session.",
-		noModelYetImport:
-			"Sign in with ChatGPT, Claude, Copilot or an API key, or import API keys your other tools already use on this machine.",
 		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
 		signIn: "Sign in",
-		/** Between the first-login ask's secondary way in and Sign in. */
-		orSeparator: "or",
 		loginTitle: "Models",
 		disconnect: "Disconnect",
 		disconnectTitle: (name: string) => `Disconnect ${name}?`,
@@ -49,23 +50,22 @@ export const messages = sessionsPlugin.messages({
 		noModel: "No model",
 		defaultsNote: "What new sessions here start with.",
 		folderRow: "Folder",
-		// The folder picker (`location-picker.tsx`, `location-sheet.tsx`, `location-words.tsx`).
+		// The folder picker and the location page (`location-picker.tsx`, `location-page.tsx`, `location-words.tsx`).
 		whereItWorks: "Where it works",
 		thisDevice: "This device",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
 		/** A location in a sentence: "webshop on build-box", the word between the folder and the machine. */
-		on: "on",
+		onJoiner: "on",
 		machineHeading: "Machine",
+		otherMachines: "Other machines",
 		folderOnMachine: (machine: string) => `Folder on ${machine}`,
 		machineOffline: "offline",
 		machineGone: "a machine no longer here",
 		home: "Home",
 		connecting: "Connecting…",
-		homeUnknown: "can't be read",
+		current: "Current",
 		noMachine: "No machine you may work on here is online.",
-		machineUnusable: "This machine can't be used now. Go back to choose another.",
 		browse: "Browse…",
-		back: "Back",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
 		// The agents' edit of their session's card (`web.tsx`): a move, or the settings it changes.

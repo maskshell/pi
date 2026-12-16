@@ -1,29 +1,37 @@
-// The control plugin on a session's worker: the agents' apply and restart tools (target §6).
+// The control plugin on a session's worker: the agents' apply, restart, config, list and switch tools (target §6).
 // Each call holds `pi.control.agent-plugins { session }` for its call scope, which asks at the call whether the
 // session's agents hold Work on This device. When the object answering `apply` was replaced before it returned (a
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
 // does not. `restart` restarts the session's worker with the server and the run goes on after; a rerun of the call
 // after it (replay safe) finds a server started later than the one it memoized before asking, and answers without
 // asking again. A restart onto a checkout the server would not start on (not installed or built as it is now) is
-// refused with each problem and what to run, and the server keeps running.
+// refused with each problem and what to run, and the server keeps running. A switch cut off (its worker reloaded or
+// stopped, as turning off a plugin the session runs on does) is never run again and claims nothing: the change goes on
+// in the server, and the list says where it stands.
 
 import {
+	bool,
+	ChangeAnswer,
+	configReportLines,
 	contribute,
 	defineFacet,
 	isChordError,
+	type JsonValue,
 	lit,
 	obj,
+	opt,
 	type SessionId,
 	type Static,
+	SwitchRequest,
 	sleep,
 	union,
 } from "@earendil-works/p4/v1";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
-import { type AgentApplied, AgentPlugins, APPLIED } from "./agent-contract.ts";
-import { applyAnswer, restartedText } from "./answer.ts";
+import { type AgentApplied, AgentConfig, AgentPluginList, AgentPlugins, APPLIED } from "./agent-contract.ts";
+import { applyAnswer, restartedText, type SwitchHints, switchAnswer } from "./answer.ts";
 import { controlPlugin } from "./plugin.ts";
-import { APPLY_TOOL, CONTROL_TOOLS, RESTART_TOOL } from "./tool-names.ts";
+import { APPLY_TOOL, CONFIG_TOOL, CONTROL_TOOLS, LIST_TOOL, RESTART_TOOL, SWITCH_TOOL } from "./tool-names.ts";
 
 /** The memo a restart keeps before it asks: when the server it asked started. */
 const RESTART_FROM = "pi.control.restart-from";
@@ -58,10 +66,17 @@ export default defineFacet((host) => {
 				namespace: {
 					name: CONTROL_TOOLS,
 					description:
-						"Apply your edits of Pi's plugins (their files on the server's machine) and restart the server for " +
-						"edits of its own code; both need Work on This device.",
+						"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
+						"edits of its own code, read its config files (why a value is what it is), list the plugins and " +
+						"turn plugins on and off; each needs Work on This device.",
 				},
-				tools: [applyTool(session), restartTool(session)],
+				tools: [
+					applyTool(session),
+					restartTool(session),
+					configTool(session),
+					listTool(session),
+					switchTool(session),
+				],
 			}),
 		]);
 	});
@@ -161,6 +176,101 @@ function restartTool(session: SessionId) {
 			throw new Error(
 				"control: the server took the restart but has not restarted within 2 minutes: ask a person to look at it",
 			);
+		},
+	});
+}
+
+/**
+ * `config`: the server's config files as `p4 config` prints them: each layer's sources (the device policy's, the Pi's
+ * own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and the
+ * owners' reports waited for. Nothing of a credential is in it.
+ */
+function configTool(session: SessionId) {
+	return defineTool({
+		name: CONFIG_TOOL,
+		description:
+			"Reads the server's config files (pi.json, mcp.json, models.json, keybindings.json and the plugins' own), as " +
+			"`p4 config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
+			"ends, the values its file lets show (others as `(set)`), its problems (a file that doesn't parse, an owner " +
+			"or mode refused), and each owner's entries (applied, not applied, waiting, held, next start) with why. " +
+			"Answers why a setting is what it is (`bash` off: the coding tools' entry). `check: true` reads every file " +
+			"again first and waits for every owner's report (`checked` false when one didn't come). Values that may be " +
+			"secret are never shown. Needs Work on This device.",
+		parameters: obj({ check: opt(bool()) }),
+		structuredOutputSchema: AgentConfig,
+		execute: async ({ check }, _api, context) => {
+			const report = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).config(check === undefined ? {} : { check }, ctx),
+				context,
+			);
+			return {
+				// A report is JSON by its schema (`AgentConfig`); its optional fields' `undefined` is TypeScript's alone.
+				structuredOutput: report as AgentConfig & { [key: string]: JsonValue },
+				output: [{ type: "text" as const, text: configReportLines(report.files).join("\n") }],
+			};
+		},
+	});
+}
+
+/** `list`: every listed plugin as `p4 plugin list --json` prints it. */
+function listTool(session: SessionId) {
+	return defineTool({
+		name: LIST_TOOL,
+		description:
+			"Lists Pi's plugins as `p4 plugin list --json` prints them: per plugin its `name`, `title`, `description`, " +
+			"`origin` (earendil, installed, yours), its `switch` (`required`; `free` with `on` and whether the app or the " +
+			"manifest's default set it; `locked` with `on` and what locks it: pi.json, the device policy, or the base; " +
+			"`null` for a refused or shadowed folder), its `state` (off, off_pending: off but not removed everywhere " +
+			"yet, on_pending: on but not running everywhere yet, loaded, changed, failed, needs_install, refused, " +
+			"shadowed), the plugins it `requires` and those of them that are off (`needs`). Needs Work on This device.",
+		parameters: obj({}),
+		structuredOutputSchema: AgentPluginList,
+		execute: async (_args, _api, context) => {
+			const list = await chord(async (ctx) => (await ctx.get(AgentPlugins, { session })).list({}, ctx), context);
+			return answered<AgentPluginList>(list);
+		},
+	});
+}
+
+/** What the switch tool says to send instead of a refused switch: the plugins to name with it, or `others: "leave"`. */
+const TOOL_HINTS: SwitchHints = {
+	all: (names) => `send plugins: ${JSON.stringify(names)}`,
+	alone: 'send others: "leave"',
+	restartBy: RESTART_TOOL,
+};
+
+/**
+ * `switch`: plugins turned on or off through the server's one change queue, answered as the owner's switch is. A
+ * refusal (nothing written) and a switch not delivered everywhere yet are error results, the answer still their value;
+ * the text says what to send instead (the plugins it needs, or `others: "leave"`).
+ */
+function switchTool(session: SessionId) {
+	return defineTool({
+		name: SWITCH_TOOL,
+		description:
+			"Turns plugins on or off (`on`), as the Plugins page's switch and `p4 plugin on|off` do: written, then " +
+			"rolled out to the server, every session's worker and the pages. The switch is checked whole first: a " +
+			"plugin required, locked (pi.json, the device policy, the base) or unknown refuses it, and so does a " +
+			"plugin other plugins need (turning off) or one needing plugins that are off (turning on): name them too, " +
+			'or send `others: "leave"` to switch the named plugins alone. Answers `{ kind: "delivered", switched, ' +
+			'states, record }`; `{ kind: "refused", refusals }` (nothing written) and `{ kind: "owed", …, why }` ' +
+			"(written, not on or off on every host yet: apply, or the same switch again, retries) are error results. " +
+			"Turning off a plugin this session runs on (sessions, the harness) ends this run: the call is cut off and " +
+			`never run again; ${LIST_TOOL} says where the change stands. Needs Work on This device.`,
+		parameters: SwitchRequest,
+		structuredOutputSchema: ChangeAnswer,
+		execute: async (request, _api, context) => {
+			const answer = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).switch(request, ctx),
+				context,
+			);
+			const said = switchAnswer(request, answer, TOOL_HINTS);
+			return {
+				// An answer is JSON by its schema (`ChangeAnswer`); its optional fields' `undefined` is TypeScript's alone.
+				structuredOutput: answer as ChangeAnswer & { [key: string]: JsonValue },
+				output: [{ type: "text" as const, text: said.lines.join("\n") }],
+				isError: !said.ok,
+			};
 		},
 	});
 }

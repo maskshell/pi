@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.commands",
 	locale: "de",
 	messages: {
-		plugin: "Befehle",
 		open: "Befehlsmenü",
 		logKeys: "Tastendrücke protokollieren",
 		search: "Befehle und Orte suchen",
@@ -19,6 +18,7 @@ export const catalog = {
 		searching: "Suche läuft…",
 		more: (title: string) => `Mehr zu ${title}`,
 		changeKeys: "Tasten ändern…",
+		removeChip: (label: string) => `Zurück von ${label}`,
 		failed: (title: string, why: string) => `${title} hat nicht geklappt: ${why}`,
 		editorTitle: "Tastenkürzel",
 		editorSummary: (count: number) =>
@@ -30,6 +30,7 @@ export const catalog = {
 		editorNoKey: "Keine Taste",
 		editorDefault: "Standard",
 		editorFromPi: "Von diesem Pi",
+		editorFromPolicy: "Aus der Geräterichtlinie",
 		editorYours: "Deine",
 		editorRemoveKey: (key: string) => `${key} entfernen`,
 		editorAlso: (titles: string) => `Auch auf: ${titles}`,
@@ -45,10 +46,14 @@ export const catalog = {
 		editorCancel: "Abbrechen",
 		editorSave: "Speichern",
 		editorPiProblem: (reason: string) => `Die keybindings.json dieses Pi wird hier übersprungen: ${reason}`,
+		editorPolicyProblem: (reason: string) =>
+			`Die keybindings.json der Geräterichtlinie wird hier übersprungen: ${reason}`,
 		editorYourProblem: (reason: string) => `Deine Änderung wird übersprungen: ${reason}`,
-		editorPiBroken: (path: string, error: string) =>
-			`${path} dieses Pi kann nicht gelesen werden: ${error}. Sein letzter guter Inhalt gilt.`,
-		editorPiBrokenNone: (path: string, error: string) => `${path} dieses Pi kann nicht gelesen werden: ${error}.`,
+		editorFileHeld: (path: string, problems: string) =>
+			`${path} kann nicht gelesen werden: ${problems}. Seine letzten guten Tasten gelten.`,
+		editorFileUnread: (path: string, problems: string) => `${path} kann nicht gelesen werden: ${problems}.`,
+		editorFileKept: (path: string) =>
+			`${path} hat eine Änderung, die nicht verwendet werden kann; seine letzten guten Tasten gelten.`,
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} überspringt ${command}: ${reason}`,
 		editorUnknown: "Kein Plugin deklariert diesen Befehl",
 		editorUnknownGroup: "Von keinem Plugin deklariert",

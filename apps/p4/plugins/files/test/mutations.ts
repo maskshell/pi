@@ -12,7 +12,7 @@
 // nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF viewer's absence said,
 // a file opened in the File pane). The search's pause in typing has no rule: elapsed time is only a lower bound, so no
 // case can tell a 10 ms pause from none (ERNDL-1768). Its pane cases need `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run
-// by hand (through `heavy.sh test`), not by `npm test`:
+// by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -438,6 +438,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "maxEntries: 1_000_000,",
 		tests: SEARCH,
 		fails: "asked within the bounds",
+	},
+	{
+		rule: "a search for folders answers folders alone",
+		file: `${F}/search.ts`,
+		find: 'if (only === "folders" && kind !== "directory") continue;',
+		replace: "",
+		tests: SEARCH,
+		fails: "directory:deploys",
+	},
+	{
+		rule: "a daemon search for folders answers the folders above its matches too",
+		file: `${F}/file-index.ts`,
+		find: "candidates.add(match.path.slice(0, end));",
+		replace: "continue;",
+		tests: [`${F}/test/file-index.test.ts`],
+		fails: "the folder holding the files it matched",
 	},
 	{
 		rule: "ERNDL-710: the walk counts every entry it reads, skipped ones too",

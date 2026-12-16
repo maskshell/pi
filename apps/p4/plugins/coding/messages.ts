@@ -5,7 +5,6 @@ import { codingPlugin } from "./plugin.ts";
 /** The coding plugin's texts, by key. */
 export const messages = codingPlugin.messages({
 	en: {
-		plugin: "Coding",
 		app: "Coding",
 		project: "Project",
 		projectView: "Project",
@@ -127,6 +126,8 @@ export const messages = codingPlugin.messages({
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",
+		// The tip of the recall button beside a tab group's "+" (`recall-things.tsx`): the things it holds.
+		thingsNotShown: (count: number) => (count === 1 ? "1 thing not shown" : `${count} things not shown`),
 		// Who else is here, in a session's header (`session-here.tsx`).
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
 		hereMore: (count: number) => `${count} more`,

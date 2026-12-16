@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { partyKey } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -36,18 +36,42 @@ for (const [form, viewport] of [
 				assert.equal(await browser.evaluate('document.querySelectorAll("[data-sheet-frame]").length'), 1);
 				assert.equal(await browser.evaluate(`document.querySelector(${JSON.stringify(list)}) === null`), true);
 				assert.equal(await browser.evaluate('document.querySelector("[data-things-add-role]") === null'), true);
+				if (!viewport.phone) {
+					const [people, groups, agents] = await Promise.all([
+						browser.box('[data-things-recipient-tab="people"]'),
+						browser.box('[data-things-recipient-tab="groups"]'),
+						browser.box('[data-things-recipient-tab="agents"]'),
+					]);
+					assert.ok(Math.abs(groups.x - people.x - people.width) < 0.5, "no gap between People and Groups");
+					assert.ok(Math.abs(agents.x - groups.x - groups.width) < 0.5, "no gap between Groups and Agents");
+					await browser.call("Input.dispatchMouseEvent", {
+						type: "mouseMoved",
+						x: groups.x + 2,
+						y: groups.y + groups.height / 2,
+					});
+					assert.equal(
+						await browser.evaluate(`(() => {
+							const tab = document.querySelector('[data-things-recipient-tab="groups"]');
+							const width = parseFloat(getComputedStyle(tab, "::after").width);
+							return tab.matches(":hover") && Math.abs(width - tab.getBoundingClientRect().width) < 0.5;
+						})()`),
+						true,
+						"hovering the tab padding underlines its full width",
+					);
+				}
 				await press(w, `[data-things-pick="${key}"]`);
 				await w.shows("[data-things-add-recipient]");
 				assert.equal(await browser.evaluate('document.querySelector("[data-things-picker]") === null'), true);
 				await w.shows('[data-things-add-role="viewer"]');
-				assert.equal(await browser.text("[data-things-add-go]"), `Add ${name} as Viewer`);
+				assert.equal(await browser.text("[data-things-add-go]"), "Grant access");
+				assert.equal(await browser.text("[data-things-add-recipient]"), name);
 				assert.equal(
 					await browser.evaluate(`(() => {
-						const button = document.querySelector("[data-things-add-go]");
-						return button.scrollWidth <= button.clientWidth;
+						const recipient = document.querySelector("[data-things-add-recipient]");
+						return recipient.scrollWidth <= recipient.clientWidth;
 					})()`),
 					true,
-					"the full grant fits even with a long name",
+					"the full recipient name wraps within the sheet",
 				);
 				if (viewport.phone) {
 					for (const control of ["back", "role", "go"]) {
@@ -150,13 +174,16 @@ for (const [form, viewport] of [
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const sessionKind = ids.kind("pi.sessions.session");
+				const shared = await w.workspace("Check the rollout", w.team, sessionKind);
 				const first = await w.workspace("Check the rollout", w.team, sessionKind);
 				const other = await w.workspace("Releases", w.pi);
-				const second = await w.workspace("Check the rollout", other, sessionKind);
+				const name =
+					"Check the rollout plan for the new onboarding flow and review any follow-up items before the team meeting";
+				const second = await w.workspace(name, other, sessionKind);
 				const button = (session: string) =>
 					`[data-things-pick="${partyKey({ kind: "agent", session: ids.session(session) })}"]`;
 				const { browser } = w.page;
-				await w.probe("manage-share");
+				await w.probe("manage-share", { w: shared });
 				await holder(w);
 				await press(w, "[data-things-add-people]");
 				await press(w, '[data-things-recipient-tab="agents"]');
@@ -164,13 +191,20 @@ for (const [form, viewport] of [
 				await browser.type("[data-things-picker-query]", "Check the rollout");
 				await w.shows(button(first));
 				await w.shows(button(second));
+				assert.equal(await w.gone(button(shared)), true, "search omits the session being shared");
 				assert.match(await browser.text(button(first)), /Started /, "a session shows its creation time");
 				await press(w, '[aria-label="Clear recipient search"]');
+				await press(w, `[data-things-picker-place="${w.team}"]`);
+				await w.shows(button(first));
+				assert.equal(await w.gone(button(shared)), true, "workspace browsing omits the session being shared");
+				await press(w, "[data-things-add-back]");
 				await press(w, `[data-things-picker-place="${other}"]`);
 				await w.shows(button(second));
 				assert.equal(await w.gone(button(first)), true, "the workspace shows only its own sessions");
 				await press(w, button(second));
 				await w.shows("[data-things-add-role]");
+				assert.ok((await browser.text("[data-things-add-recipient]")).startsWith(name));
+				assert.equal(await browser.text("[data-things-add-go]"), "Grant access");
 				assert.equal(await browser.text("[data-things-add-back]"), "Back to sessions");
 				await press(w, "[data-things-add-back]");
 				await w.shows(button(second));
@@ -189,7 +223,7 @@ for (const [form, viewport] of [
 			it("warns, adding a session's agents to a thing from above opened in that session, that it goes Private", async () => {
 				const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 				try {
-					const plan = await w.thing("Plan", { kind: NotesKind.name });
+					const plan = await w.thing("Plan", { kind: DocumentKind.name });
 					const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 					await w.probe("share-thing", { w: chat, t: plan });
 					await holder(w);

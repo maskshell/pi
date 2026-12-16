@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.coding",
 	locale: "de",
 	messages: {
-		plugin: "Programmieren",
 		app: "Programmieren",
 		project: "Projekt",
 		projectView: "Projekt",
@@ -116,6 +115,7 @@ export const catalog = {
 		addView: "Ansicht hinzufügen",
 		sessionThings: (count: number) => `Dinge · ${count}`,
 		sessionThingsTitle: "Dinge dieser Sitzung",
+		thingsNotShown: (count: number) => (count === 1 ? "1 Ding nicht angezeigt" : `${count} Dinge nicht angezeigt`),
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} ist hier` : `${names} sind hier`),
 		hereMore: (count: number) => `${count} weitere`,
 		hereShare: "Teilen",

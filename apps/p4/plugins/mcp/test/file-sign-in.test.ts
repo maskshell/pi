@@ -30,7 +30,15 @@ import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { mcpNamespace, OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	standInConfig,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { BoxConnects, connectedBoxes, TestBox } from "../../../test/test-machine.ts";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -41,6 +49,7 @@ import { McpFilesStore } from "../files-store.ts";
 import { serverKey } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
+import { serveConfigFiles } from "./config-stand-in.ts";
 import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
 
 /** The secrets plugin's records' owner on the things store: its name. */
@@ -59,12 +68,19 @@ beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-file-sign-in-")));
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`config-stand-in.ts`).
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home: dir }) as unknown as ServerRuntime,
-			}),
-		),
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir: dir,
+						home: dir,
+					}) as unknown as ServerRuntime,
+			});
+		}),
 	};
 	boxes = new BoxConnects();
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpFilesKind, context, [

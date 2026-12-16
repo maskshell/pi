@@ -42,8 +42,6 @@ export const page = thingsPlugin.messages(
 			showHere: "Enable",
 			thisPi: "This Pi",
 			ownersOnly: "owners only",
-			startApp: "Start app",
-			startAppLine: "What everyone sees at this Pi's address",
 			noneFoundHere: "Nothing matches.",
 			topFixed: "The top of this Pi: it can't be moved or archived.",
 			hidden: "Disabled",
@@ -51,6 +49,18 @@ export const page = thingsPlugin.messages(
 			// workspace kind words none.
 			fixed: "Part of its workspace",
 			fixedLine: "Part of this workspace: it can't be removed or moved.",
+			// A kept thing's line (target §8, "Kept things"), by the layer of its config file's entry.
+			keptPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
+			keptAdmin: (file: string) => `Set by this machine's administrator in ${file}.`,
+			keptOrganization: (file: string) => `Set by your organization in ${file}.`,
+			// A thing device policy holds back (target §4, "Device policy"): a manager's row says why, beside Delete.
+			blockedByPolicy: (by: string): string =>
+				by === "organization" ? "Not allowed by your organization's policy" : "Not allowed by device policy",
+			blockedChecking: "Being checked",
+			blockedApplying: "Being applied",
+			blockedUnapplied: (by: string): string =>
+				by === "organization" ? "Your organization's policy can't be applied" : "Device policy can't be applied",
+			blockedNotAppliedHere: "Not applied here",
 			notAvailable: "Not available",
 			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
 			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,
@@ -124,7 +134,7 @@ export const page = thingsPlugin.messages(
 			sharingOptions: "Sharing options",
 			addPeople: "Add access",
 			addPeopleBack: "Back to Share",
-			addPeopleRecipient: "Recipient",
+			grantAccess: "Grant access",
 			pickerRecipientType: "Recipient type",
 			pickerPeople: "People",
 			pickerAgents: "Agents",
@@ -142,12 +152,9 @@ export const page = thingsPlugin.messages(
 			pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
 			pickerMemberCount: (count: number) => (count === 1 ? "1 member" : `${count} members`),
 			pickerAgentScope: "Access applies to this session’s main agent and subagents.",
-			pickerAddSessionAgents: (name: string, role: string) => `Add agents from “${name}” as ${role}`,
 			clearRecipientSearch: "Clear recipient search",
-			addPeopleAs: (name: string, role: string) => `Add ${name} as ${role}`,
-			pickerPluginGroup: (plugin: string) => `${plugin} group`,
-			addAgentPrivate: (name: string) =>
-				`${name} becomes Private: people with inherited roles, but Admins, no longer see it.`,
+			addAgentPrivate:
+				"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
 			inviteLinkOpen: "Invite link",
 			roleOf: (name: string) => `Role of ${name}`,
 			useInherited: (role: string, from: string) => `Use inherited (${role} ${from})`,
@@ -260,6 +267,12 @@ export const page = thingsPlugin.messages(
 				`${name}'s roles and group memberships go, their open invite links are revoked and their sign-ins end. What they made stays, and so do the roles they gave others.`,
 			removeAct: "Remove",
 			removeFromPiNote: "Remove takes them out of every place; what they made stays.",
+			revokeDirectAccess: "Revoke direct access",
+			revokeDirectAccessTitle: (name: string) => `Revoke direct access for ${name}?`,
+			revokeDirectAccessText: (provider: string) =>
+				`This removes direct grants across this Pi, including on individual items. They may still have access through groups. Manage synced memberships in ${provider}.`,
+			managedRosterPerson: (provider: string) => `Managed by ${provider}. Change organization membership there.`,
+			managedRosterGroup: (provider: string) => `Managed by ${provider}. Change this group and its members there.`,
 			ownerNotManaged: "Owners can't be removed or signed out. Remove them as owner first.",
 			// Making a person an owner and removing one (`person-manage.tsx`, `OwnerAct`).
 			makeOwner: "Make owner",

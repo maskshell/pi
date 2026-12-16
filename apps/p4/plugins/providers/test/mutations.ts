@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the providers plugin's rules (the model picker's
 // included; its page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), the harness's interface-wide parts and
-// readiness, the things layer's `model` requirement, and the mentions of models and thinking levels (ERNDL-1612). Run by hand (through `heavy.sh
-// test`), not by `npm test`:
+// readiness, the things layer's `model` requirement, and the mentions of models and thinking levels (ERNDL-1612). Run by
+// hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/providers/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -180,8 +180,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an attempt is adopted once",
 		file: `${A}/credential-sign-ins.ts`,
-		find: "drop(id);\n\t\t\t\t\t\tconst { source } = found;",
-		replace: "const { source } = found;",
+		find: "drop(id);\n\t\t\t\t\t\treturn { flow: found.flow, thing: found.thing, credential: found.credential };",
+		replace: "return { flow: found.flow, thing: found.thing, credential: found.credential };",
 		tests: [`${P}/test/model-provider.test.ts`],
 	},
 	{
@@ -218,7 +218,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a sign-in at a revision needs the configuration still at it",
 		file: `${P}/model-provider-store.ts`,
-		find: '(mode.kind === "at" && config.revision !== mode.revision);',
+		find: '(mode.kind === "at" && revision !== mode.revision);',
 		replace: "false;",
 		tests: [`${P}/test/store-configuration.test.ts`],
 	},
@@ -239,9 +239,65 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a request's key source and revision are read again after its key was resolved",
 		file: `${P}/model-provider-store.ts`,
-		find: "if (sameKeySource(before.row, after.row) && before.config.revision === after.config.revision) {",
-		replace: "if (true) {",
+		find: "sameKeySource(before.row, after.row) &&\n\t\t\t\t\t\tbefore.fileKey === after.fileKey &&\n\t\t\t\t\t\tbefore.config.revision === after.config.revision",
+		replace: "true",
 		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a configured provider refuses a request that names no model (a version 4 holder)",
+		file: `${P}/model-provider.ts`,
+		find: 'if (setup.value.kind !== "none") throw refusal("needs-model", provider, messages.message("needsModel"));',
+		replace: "",
+		tests: [`${P}/test/configured-provider.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a request is answered only at its model's revision",
+		file: `${P}/model-provider.ts`,
+		find: 'if (now.revision !== revision) throw refusal("stale", provider, messages.message("configStale"));',
+		replace: "",
+		tests: [`${P}/test/configured-provider.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a bound request refused stale takes the newer definition once",
+		file: `${P}/held-provider.ts`,
+		find: "if (!(error instanceof PluginError) || error.code !== STALE) throw error;",
+		replace: "throw error;",
+		tests: [`${P}/test/held-provider.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a refresh of a bound request goes only to the definition and address it repeats",
+		file: `${P}/cache-warming.ts`,
+		find: "sameBinding(binding?.at, bound) &&",
+		replace: "",
+		tests: [`${P}/test/cache-warming.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a configuration change no row shows fetches the models in use again",
+		file: `${P}/models-in-use.ts`,
+		find: "if (state.defined !== undefined && state.defined !== value) state.rows++;",
+		replace: "",
+		tests: [`${P}/test/models-in-use.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a compatible endpoint is made with its connection, its key for the route that connection gives",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (made !== undefined) tx.put(configs, { ...config, hasValues: false });",
+		replace: "",
+		tests: [`${P}/test/compatible.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a compatible endpoint's address is an http or https one",
+		file: `${P}/check-config.ts`,
+		find: "if (addresses.some((address) => address !== undefined && !isHttpAddress(address))) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/check-config.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: the configuration tools serve this plugin's kinds only",
+		file: `${P}/tools.ts`,
+		find: "if (Kind === undefined) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/tools.test.ts`],
 	},
 	{
 		rule: "activation removes unselected credentials (the secrets plugin's keepOnly)",
@@ -365,8 +421,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a request carries pi-ai's provider id",
 		file: `${P}/held-provider.ts`,
-		find: "baseUrl: model.baseUrl, provider: provider.id });",
-		replace: "baseUrl: model.baseUrl });",
+		find: "baseUrl: model.baseUrl, provider: provider.id }, options);",
+		replace: "baseUrl: model.baseUrl }, options);",
+		tests: [`${P}/test/held-provider.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a bound request carries pi-ai's provider id",
+		file: `${P}/held-provider.ts`,
+		find: "const sent = { ...defined.model, baseUrl: at.destination, provider: provider.id };",
+		replace: "const sent = { ...defined.model, baseUrl: at.destination };",
 		tests: [`${P}/test/models-in-use.test.ts`],
 	},
 	{
@@ -475,20 +538,12 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/search.test.ts`],
 	},
 	{
-		rule: "an account has its account's models only",
+		rule: "an account has its account's models only (its rows and its definitions: one composition)",
 		file: `${P}/model-provider-account.ts`,
-		find: "if (has === null || has.has(model.id)) infos.push",
-		replace: "infos.push",
+		find: "if (has !== null && !has.has(model.id)) continue;",
+		replace: "",
 		tests: [`${P}/test/model-provider-account.test.ts`],
 		fails: "the account's cut only",
-	},
-	{
-		rule: "an account defines no model outside its cut",
-		file: `${P}/model-provider-account.ts`,
-		find: "cut === undefined || (cut.has !== null && !cut.has.has(model))",
-		replace: "cut === undefined",
-		tests: [`${P}/test/model-provider-account.test.ts`],
-		fails: "cut away",
 	},
 	{
 		rule: "an account whose provider won't load says so as data",
@@ -823,6 +878,67 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${P}/test/cache-warming.test.ts`],
 		fails: "a refresh sent although the context starts differently (a reset, a compaction)",
+	},
+	{
+		rule: "ERNDL-1422: a kept provider's setup is its entry only while the keeper's settled holds it",
+		file: `${P}/provider-setup.ts`,
+		find: "if (!settledSet(settled).has(provider)) return PENDING;",
+		replace: "",
+		tests: [`${P}/test/provider-setup.test.ts`],
+		fails: "not settled: pending",
+	},
+	{
+		rule: "ERNDL-1422: a kept entry's revision moves only when the entry or its layer changed",
+		file: `${P}/provider-setup.ts`,
+		find: "revision: same ? last.revision : (uuidv7() as ConfigRevision),",
+		replace: "revision: uuidv7() as ConfigRevision,",
+		tests: [`${P}/test/provider-setup.test.ts`],
+		fails: "the same entry: the same revision",
+	},
+	{
+		rule: "ERNDL-1422: a kept entry's route change drops a credential signed in for another route",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if (row === undefined || row.keyFrom !== "secret" || sameRoute(row.signedFor, route)) return "";',
+		replace: 'if (row === undefined || row.keyFrom !== "secret") return "";',
+		tests: [`${P}/test/store-configuration.test.ts`],
+		fails: "the route it was signed in for: kept",
+	},
+	{
+		rule: "ERNDL-1422: a kept entry's credential settles only at the file's current generation",
+		file: `${P}/model-provider-store.ts`,
+		find: "tx.check(() => fenced(generation));\n\t\t\t\t\t\tconst row = await tx.get(rows, { provider });",
+		replace: "const row = await tx.get(rows, { provider });",
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a kept provider's configuration setters are refused",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (keptSetup(await setupOf(provider, context)) !== undefined) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/models-file.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a request of a kept provider uses its file's key",
+		file: `${P}/model-provider-store.ts`,
+		find: 'const from = fileKey === undefined ? row.keyFrom : ("file" as const);',
+		replace: "const from = row.keyFrom;",
+		tests: [`${P}/test/models-file.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a bound request's error message carries no key or header value",
+		file: `${P}/held-provider.ts`,
+		find: "return withoutSecrets(run(code, sent, authed), secrets);",
+		replace: "return run(code, sent, authed);",
+		tests: [`${P}/test/held-provider.test.ts`],
+		fails: "no value in the error message",
+	},
+	{
+		rule: "ERNDL-1422: a key or header with a control character is refused before the request code",
+		file: `${P}/held-provider.ts`,
+		find: "if (UNSENDABLE.test(value)) throw new Error(UNSENDABLE_TEXT);",
+		replace: "",
+		tests: [`${P}/test/held-provider.test.ts`],
+		fails: "refused before the request code",
 	},
 ];
 

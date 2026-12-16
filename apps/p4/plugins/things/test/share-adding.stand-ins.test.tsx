@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, partyKey, sessionOf } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
@@ -18,7 +18,7 @@ import { shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 const chat = ids.workspace("chat");
-const plan = ids.thing("plan", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
 const AGENTS = `[data-things-pick="${partyKey({ kind: "agent", session: sessionOf(chat) })}"]`;
 
 let page: PageStandIns | undefined;
@@ -48,7 +48,7 @@ function tree(isPrivate: boolean): StandInPlace {
 				role: "admin",
 				ticks: ["move", "rename", "hide", "share"],
 				people: [shareRow({ kind: "person", person: ANNA }, "Anna", "admin", null)],
-				things: [{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"], shares: true }],
+				things: [{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"], shares: true }],
 				children: [
 					{
 						workspace: chat,
@@ -72,7 +72,7 @@ async function opened(
 ): Promise<PageStandIns> {
 	page = await thingsProbe(probe, params, {
 		tree: tree(isPrivate),
-		kinds: [NotesKind],
+		kinds: [DocumentKind],
 		workspaceKinds: [SessionWorkspace],
 		agents: [{ session: sessionOf(chat), name: "Chat", touchedAt: 1, madeAt: ids.epochMs(1765824120000) }],
 		viewport,
@@ -109,14 +109,14 @@ for (const viewport of [DESKTOP, PHONE])
 			await opened("share", {}, false, viewport);
 			await openAddAccess();
 			await page!.user.click(await present(AGENTS));
-			await waitFor(() =>
-				assert.ok(
-					document
-						.querySelector("[data-things-add-agent-private]")
-						?.textContent?.startsWith("Chat becomes Private"),
-					"Chat becomes Private",
-				),
+			const grant = await present("[data-things-add-go]:not([disabled])");
+			const note = document.querySelector("[data-things-add-agent-private]");
+			assert.ok(note, "shows the session privacy notice");
+			assert.equal(
+				note.textContent,
+				"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
 			);
+			assert.ok(grant.getAttribute("aria-describedby")?.split(" ").includes(note.id));
 		});
 
 		// Opus, step 3 round 3: a session Private already doesn't go Private; nothing to warn of.
@@ -151,7 +151,8 @@ describe("adding a session's agents to a thing's Share on stand-ins (desktop)", 
 		await opened("share-thing", { w: chat, t: plan }, false, DESKTOP);
 		await openAddAccess();
 		await page!.user.click(await present(AGENTS));
-		await present("[data-things-add-agent-private]");
+		await waitFor(() => assert.ok(sheet().adds, "Add offered"));
+		assert.equal(sheet().warns, true, "shows the session privacy notice");
 	});
 });
 
