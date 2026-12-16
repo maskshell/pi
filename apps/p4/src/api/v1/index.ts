@@ -561,6 +561,7 @@ export {
 } from "../../things/contract.ts";
 export { covers } from "../../things/declaration.ts";
 export { DefaultApp } from "../../things/default-app.ts";
+export { FilePolicy, FilePolicyRow, PolicyValuesView } from "../../things/file-policy.ts";
 // Names sorted and matched by words, one rule on every host.
 export {
 	compareNames,
@@ -640,6 +641,10 @@ export {
 } from "../../things/plugin-info.ts";
 // The device policy's restrictions as owners read them (target §4, "Policy").
 export { PolicyReport, PolicyReportView } from "../../things/policy-report.ts";
+export { PolicyValues } from "../../things/policy-values-report.ts";
+// This Pi's public origin, for addresses a page hands to someone else.
+export { PublicOrigin } from "../../things/public-origin.ts";
+export { type RequestId, RequestInbox, RequestInboxPage, type RequestView } from "../../things/request-contract.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,
@@ -676,9 +681,19 @@ export {
 	type SummaryFieldRef,
 } from "../../things/summary.ts";
 export { TARGET_NAMES_CHUNK, TargetNames, TargetThing, TargetWorkspace } from "../../things/target-names.ts";
+export { type AnchorRange, TextAnchor, TextQuote } from "../../things/text-anchor.ts";
 // A thing named by key in a config file (`{ "thing": "<kind>:<key>" }`), read once where it is applied.
 export { type NamedThing, namedThing, ThingByKey } from "../../things/thing-by-key.ts";
 export { ThingPlace } from "../../things/thing-place.ts";
+export {
+	type SetTextOptions,
+	type TextMembers,
+	TextReplacement,
+	type TextWritten,
+	type ThingText,
+	type ThingTextAt,
+	type ThingTextOptions,
+} from "../../things/thing-text.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
 export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
@@ -762,6 +777,7 @@ export {
 	parseKey,
 	stepText,
 } from "./shared/key-names.ts";
+export { isLoopback } from "./shared/loopback.ts";
 // What `p4 plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
 export { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
@@ -789,11 +805,13 @@ export {
 	PluginMarks,
 	PluginOnOff,
 	PluginRow,
+	PluginRowKey,
 	PluginSourceKey,
 	PluginSwitch,
 	PluginsPolicy,
 	PluginVerdict,
 	ProblemRow,
+	RecheckAnswer,
 	RequiredWhy,
 	Rollout,
 	RunningHost,

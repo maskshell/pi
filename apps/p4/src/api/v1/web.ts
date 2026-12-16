@@ -49,6 +49,7 @@ export {
 	DockToRightIcon,
 	DownloadIcon,
 	DraftIcon,
+	DrawIcon,
 	EditIcon,
 	EditSquareIcon,
 	ErrorIcon,
@@ -62,6 +63,7 @@ export {
 	HomeIcon,
 	HowToVoteIcon,
 	InfoIcon,
+	InkEraserIcon,
 	KeyboardArrowDownIcon,
 	KeyboardIcon,
 	KeyIcon,
@@ -73,21 +75,28 @@ export {
 	MenuIcon,
 	MoreHorizIcon,
 	MoveUpIcon,
+	NeurologyIcon,
 	OpenInFullIcon,
 	PersonAddIcon,
 	PersonIcon,
 	PersonRemoveIcon,
+	PlugConnectIcon,
+	RedoIcon,
 	RefreshIcon,
 	ReplyIcon,
 	RestartAltIcon,
 	SearchIcon,
+	SettingsEthernetIcon,
 	SettingsIcon,
 	ShapesIcon,
 	SmartToyIcon,
 	StepsIcon,
 	StopCircleIcon,
+	SubdirectoryArrowRightIcon,
 	TerminalIcon,
+	TitleIcon,
 	UnarchiveIcon,
+	UndoIcon,
 	UploadFileIcon,
 	VisibilityIcon,
 	VisibilityOffIcon,
@@ -182,6 +191,7 @@ export {
 	useOverriddenStart,
 	usePageView,
 	usePeople,
+	usePublicHref,
 	useRolePlaces,
 	useSelection,
 	useThing,
@@ -204,20 +214,22 @@ export {
 } from "../../things/kind-groups.ts";
 export { type TargetNamesAnswer, useTargetNames } from "../../things/lists-page.ts";
 export { locatedThing } from "../../things/locate.ts";
-export { overrideStateOf } from "../../things/override-state.ts";
+export { inEffectOf, overrideStateOf } from "../../things/override-state.ts";
 export { usePerson } from "../../things/people-page.ts";
 export { CheckRow } from "../../things/row-tokens.ts";
 // Other languages' titles and descriptions of plugins, which a translation plugin contributes.
 export { PluginTexts, type PluginTextsEntry } from "../../things/shown-plugins.ts";
 export type { InterfaceHeading } from "../../things/thing-page.ts";
+export { useFilePolicy } from "../../things/use-file-policy.ts";
 export type { Access, Held, Owned, PlainAccess, Read, ReadData, ValueOf } from "./web/access.ts";
 export { type Action, type Result, useAction } from "./web/action.ts";
 export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
 export { codeLanguage } from "./web/code-language.ts";
 export { CodeLines, CodeText } from "./web/code-lines.ts";
+export { type CollabText, useCollabText } from "./web/collab-text.ts";
 export { useCommandKeys, useCommandTakes, useKeyMatch } from "./web/command-hooks.ts";
 export { CommandScope, useCommand, usePageCommands } from "./web/command-scope.ts";
-export { type Command, type CommandResult, command, type KeyBinding } from "./web/commands.ts";
+export { type Command, type CommandResult, command, type KeyBinding, type KeyPlatform } from "./web/commands.ts";
 export { Components, componentOf, useComponent } from "./web/component-tokens.ts";
 export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
 export { LinkBase, useLinkHref } from "./web/links.ts";
@@ -248,6 +260,7 @@ export {
 	type ViewRoute,
 } from "./web/route.ts";
 export { type Sheet, useSheet } from "./web/sheet.ts";
+export { TextEditor, type TextEditorProps } from "./web/text-editor.ts";
 export { useNarrowViewport } from "./web/viewport.ts";
 
 /** The page's connection to its server, as the base follows it: connecting, connected, or waiting to retry. */

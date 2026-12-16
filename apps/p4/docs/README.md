@@ -35,9 +35,10 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §5 for its view, §14 for lists. Changing stored data: the next task.
 - **Source:** the model kind is Markdown documents (`pi.markdown-documents`, which took over notes):
-  `plugins/markdown-documents/contract.ts` (`DocumentKind`), `store.ts` (`DocumentsStore`), `server.ts` (the newest
-  version live per holder, `newestOf`); tested in `test/server.test.ts`, its plans in `test/plans.test.ts` (the
-  `versions.ofDocument` rows). The smallest
+  `plugins/markdown-documents/contract.ts` (`DocumentKind`, its text's members), `server.ts` (`thingServer` with the
+  text, `Text.start` in `making`); tested in `test/server.test.ts`. A store with a table and a named query read live:
+  `plugins/html-widgets/store.ts` (`WidgetsStore`), `server.ts` (`newestOf`), its plans in `test/plans.test.ts`. The
+  smallest
   kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`. A kind with a
   Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
@@ -187,6 +188,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
+| `radius-sharing.md` | 6.7k | sharing a Pi through Radius: links at its Radius address, Radius accounts, the access report |
 | `pi-roam.md` | 1.5k | what Pi and Pi Roam are, for agents in every Pi: the overview the docs tools start with |
 
 **Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is

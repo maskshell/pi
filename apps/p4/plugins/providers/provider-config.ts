@@ -1,12 +1,11 @@
 // A provider's configuration as pi's entry and as the store keeps an app-made one (pure): the entry made from the
 // stored pieces (the key and the provider's headers left out: they have rows of their own), the pieces made from an
-// entry, the setters' changes of one piece, a model's configured headers, and the route a configuration gives its
+// entry, the setters' changes of one piece, the setup's configuration, revision and key source, and the route a configuration gives its
 // requests (`Route`), compared field by field. A stored credential is used only on the route it was signed in for.
 
-import type { Api, Provider } from "@earendil-works/p4/v1";
 import { type ConfigRevision, type ConnectionPatch, NO_CONFIG, type ProviderId } from "./contract.ts";
 import type { FileProviderValue } from "./models-file-schema.ts";
-import type { EffectiveSetup, Route, StoredConfig, StoredHeader } from "./own.server.ts";
+import type { EffectiveSetup, KeyFrom, Route, StoredConfig, StoredHeader } from "./own.server.ts";
 
 /** A JSON record, as configuration pieces are. */
 type Json = Readonly<Record<string, unknown>>;
@@ -81,6 +80,25 @@ export function setupRevision(setup: EffectiveSetup): ConfigRevision {
 export function fileKeyOf(setup: EffectiveSetup): string | undefined {
 	// Checked against pi's entry: a key is a string.
 	return setup.kind === "file" ? (setup.entry.apiKey as string | undefined) : undefined;
+}
+
+/**
+ * Which key a provider's requests use, as its own catalog is bound to it: where it comes from (`from`: the row's
+ * `keyFrom`, or `file` when a kept entry declares one), the stored credential's secret `token`, and the configuration
+ * `revision` an owner's key value or a file's key came with (never the key's text: a file's may be a literal); `""`:
+ * none. A new key source drops the shown list and fetches again.
+ */
+export function keySourceOf(from: KeyFrom | "file", token: string, revision: ConfigRevision): string {
+	switch (from) {
+		case "file":
+			return `file:${revision}`;
+		case "secret":
+			return token;
+		case "config-value":
+			return `value:${revision}`;
+		case "none":
+			return "";
+	}
 }
 
 /** The route setup `setup` gives requests (the default route: none, or a kept entry not in force). */
@@ -173,48 +191,4 @@ export function sameRoute(a: Route | undefined, b: Route | undefined): boolean {
 		const found = byModel.get(model.model);
 		return found !== undefined && found.baseUrl === model.baseUrl && found.api === model.api;
 	});
-}
-
-/**
- * Model `model`'s configured headers in `config` (pi's `rawModelHeaders`): its override's, then its custom definition's
- * over them; `undefined` for none. Plain values by rule (`checkConfig`).
- */
-export function modelHeaders(config: StoredConfig, model: string): Record<string, string> | undefined {
-	const override = Object.hasOwn(config.overrides, model) ? config.overrides[model]?.headers : undefined;
-	const definition = config.models.find((one) => one.id === model)?.headers;
-	if (override === undefined && definition === undefined) return undefined;
-	// Checked against pi's entry (`FileOverride`, `FileModel`: `map(str())`) before they were stored.
-	return {
-		...(override as Record<string, string> | undefined),
-		...(definition as Record<string, string> | undefined),
-	};
-}
-
-/** Each loaded provider's APIs (`apisOf`). */
-const APIS = new WeakMap<Provider, ReadonlySet<Api>>();
-
-/** The chat APIs pi-ai's provider `pi` streams (those it says, and its models'), made once per loaded provider. */
-export function apisOf(pi: Provider): ReadonlySet<Api> {
-	let apis = APIS.get(pi);
-	if (apis === undefined) {
-		apis = new Set([...(pi.chatApis ?? []), ...pi.getModels().map((model) => model.api)]);
-		APIS.set(pi, apis);
-	}
-	return apis;
-}
-
-/** Whether two JSON values are the same, field by field (never serialized): object keys in any order. */
-export function sameJson(a: unknown, b: unknown): boolean {
-	if (a === b) return true;
-	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-	if (Array.isArray(a))
-		return Array.isArray(b) && a.length === b.length && a.every((item, at) => sameJson(item, b[at]));
-	if (Array.isArray(b)) return false;
-	const one = a as Record<string, unknown>;
-	const other = b as Record<string, unknown>;
-	const keys = Object.keys(one);
-	return (
-		keys.length === Object.keys(other).length &&
-		keys.every((key) => Object.hasOwn(other, key) && sameJson(one[key], other[key]))
-	);
 }

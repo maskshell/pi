@@ -32,7 +32,9 @@ import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf, type VersionMappings } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import { kindFactsOf } from "./kind-facts.ts";
+import { PolicyPush } from "./policy-push.ts";
 import { type RestoreGate, ThingRestores } from "./restores.ts";
+import { deletedWithTexts, serveThingText, type TextOf } from "./thing-text.ts";
 import { deletedWithValues, serveThingValue, type ValueOf } from "./thing-value.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -65,6 +67,11 @@ export type ThingImplementation<
 	 */
 	// `NoInfer`: the kind is inferred from `Kind`, so a value of another kind is the error, not the kind.
 	readonly values?: readonly ValueOf<{ readonly contract: NoInfer<C>; readonly "~interface"?: NoInfer<F> }>[];
+	/**
+	 * Its shared texts (`<plugin>Plugin.textServer` of this kind, target §4 "A text per thing"): each owner and store
+	 * served here, and a thing's text retired with it, after the kind's own `deleted` and its values.
+	 */
+	readonly texts?: readonly TextOf<{ readonly contract: NoInfer<C> }>[];
 	/**
 	 * The older versions it still serves, with the mappings Chord requires of each (target §7): its own members changed
 	 * since; for a kind implementing an interface, also what the interface's mappings leave to each kind (a removed
@@ -104,7 +111,7 @@ export function thingServer<
 >(
 	host: FacetHost<P4Principal>,
 	Kind: ThingKind<C, I, F>,
-	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F, P, V>,
+	{ implement, accepts, values = [], texts = [], ...hooks }: ThingImplementation<C, I, F, P, V>,
 ): void {
 	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
 	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.
@@ -120,6 +127,12 @@ export function thingServer<
 		// Declaration policy: a value is served only with its own kind, whose `deleted` retires it.
 		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: thing value ${owner.name} is of kind ${owner.kind}`);
 		serveThingValue(host, owner);
+	}
+	const textOwners = texts.map((text) => text["~owner"]);
+	for (const owner of textOwners) {
+		// Declaration policy: a text is served only with its own kind, whose `deleted` retires it.
+		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: text ${owner.name} is of kind ${owner.kind}`);
+		serveThingText(host, owner);
 	}
 	// The process's running calls (`calls.ts`), as this kind's contributor object declares them: once per kind and load,
 	// not once per thing object (a registry read in each object's factory would cost about 780 bytes per held object).
@@ -148,9 +161,15 @@ export function thingServer<
 			kind: Kind.name,
 			...(rest as RegisteredHooks),
 			makingThing: making,
-			deleted: owners.length === 0 ? deleted : deletedWithValues(deleted, owners),
+			deleted: deletedWithTexts(owners.length === 0 ? deleted : deletedWithValues(deleted, owners), textOwners),
 		});
 	});
+	// A seeded kind taking values from the files: its pusher, held while the kind's plugin is loaded (`policy-push.ts`),
+	// by an object of its own: the pusher waits for the things store, which the kind's registration mustn't.
+	if (hooks.policy?.value !== undefined)
+		contribute(host, `${Kind.name}.push`, (self) => {
+			self.get(PolicyPush, { kind: Kind.name });
+		});
 	// Every method of the object runs counted (target §22): its methods' names, read once per kind; an older holder's
 	// replacement of a removed method too, as the call it stands for.
 	const { methods } = memberNames(Kind.contract);

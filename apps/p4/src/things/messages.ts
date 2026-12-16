@@ -133,6 +133,13 @@ export const messages = thingsPlugin.messages({
 		policyNoSuchField: "This kind has no such field.",
 		policyFieldInvalid: "Not a valid value for this field.",
 		policyNoLock: "This kind takes values, no lock.",
+		policyFieldOverridden: (by: string): string =>
+			by === "admin"
+				? "Set by device policy instead."
+				: by === "organization"
+					? "Set by your organization's policy instead."
+					: "Set in pi.json instead.",
+		policyPushUnanswered: "The push didn't finish.",
 		policyNeedsRuns: (field: string): string =>
 			`This kind can only be kept from being made: nothing to ${field === "deny" ? "deny" : "allow"}, so it isn't available.`,
 		policyKept: (by: string): string =>
@@ -149,6 +156,15 @@ export const messages = thingsPlugin.messages({
 					: "Something in it is kept by device policy: move it out first.",
 		// A rename refused (the title renamed in place, `thing-title.tsx`).
 		renameFailed: (why: string) => `That didn't work: ${why}`,
+		// A shared text's refusals (`thing-text.ts`).
+		textTooLong: "The text would be longer than it may be.",
+		// An agent's caret in a shared text (`TextEditor`): agents have no name of their own there.
+		textUnconfirmed: "Edits made while this page was away for long could not be confirmed and were not kept.",
+		textSplitsCharacter: "A replacement would split a character.",
+		textMoved: "The text was reorganised meanwhile: try again.",
+		textAgent: "Agent",
+		textNotFound: "A replacement's text is not in the text.",
+		textNotUnique: "A replacement's text is in the text more than once.",
 	},
 });
 

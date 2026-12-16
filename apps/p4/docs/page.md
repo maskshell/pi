@@ -71,34 +71,29 @@ thingPage(self, DocumentKind, {
 	title: messages.message("kindTitle"),
 	icon: DraftIcon,
 	views: [
-		{
-			id: DocumentView,
-			title: messages.message("view"),
-			area: "main",
-			component: DocumentScreen,
-			read: DOCUMENT_READ,
-			route: DocumentRoute,
-		},
+		{ id: DocumentView, title: messages.message("view"), area: "main", component: DocumentScreen, read: DOCUMENT_READ },
 	],
 });
 
 // plugins/markdown-documents/document-view.tsx (shortened)
-export const DOCUMENT_READ = ["newest"] as const;
+// Nothing in the hold's first answer: the text opens as a session of its own. A view drawing a member names it here
+// (`read: ["list"]`), and `held.data.list` is there on its first render.
+export const DOCUMENT_READ = [] as const;
 
-export function DocumentScreen({
-	thing,
-	held,
-	route,
-}: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ, ShownVersion>) {
-	const { newest } = held.data; // there: the first answer carries it
+export function DocumentScreen({ thing, held }: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ>) {
+	const text = useCollabText(DocumentText, held.can.read, held.can.write); // the live text, while mounted
 	const write = held.can.write; // undefined without Write: no Edit
 	// …
 }
 
-function Editor({ draft, write }: { readonly draft: Draft; readonly write: Write }) {
+function Editing({ text, write }: { readonly text: OpenText; readonly write: Write }) {
 	const action = useAction(write);
+	// Done: back to reading once every edit made is the owner's.
+	const done = async () => {
+		if ((await action.run(() => text.session.flush())).kind === "done") onDone();
+	};
 	// …
-	<Button onClick={() => void action.run((ctx) => savedVersion(write, draft, ctx))}>{t("save")}</Button>;
+	<Button disabled={action.pending} onClick={() => void done()}>{t("done")}</Button>;
 }
 ```
 
@@ -155,11 +150,11 @@ only what is surely read: a conditional read (`flag ? ["list"] : ["list", "order
 alternative read it, a widened read (`string[]`) gives its members as optional.
 
 ```tsx
-const hold = useThing(DocumentKind, workspace, document, ["newest"]); // document undefined: nothing held, loading
+const hold = useThing(DocumentKind, workspace, document, ["text"]); // document undefined: nothing held, loading
 if (hold.kind !== "ready") return <Status hold={hold} />;
 const { held } = hold;
-held.data.newest; // the members `read` names, all there
-held.can.write?.writeVersion; // a tick's snapshot: its members and methods, undefined without the tick
+held.data.text; // the members `read` names, all there (here the text's log window)
+held.can.write?.writeText; // a tick's snapshot: its members and methods, undefined without the tick
 held.plain; // what no tick gives (a document's ticks give every member), for anyone let in (state, method and event
 // members: a local contract's keyed, queries, ordered and cached members are never on a snapshot)
 ```
@@ -254,7 +249,14 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   attach) may be out together. `test/api-surface.test.ts` refuses the name in every
   file a plugin's page facet reaches (its `web.tsx` and `contract.web.ts` and their relative imports, `.ts` helpers
   too, tests aside). The base's own hooks under `src/` (`usePagedHold`'s `more`, the held store, page slots,
-  `useAction` itself) are the one exception.
+  `useAction` itself, `useCollabText`) are the one exception.
+- **A shared text** (target-api §4, "A text per thing"): `useCollabText(Text, held.can.read, held.can.write)` opens
+  the text's session while the component is mounted, one per held reference: its calls (the log's follow, a batch a
+  frame, the cursor) are the hook's own, made with the page's background context and ended with the component (a
+  close drains the edits first); a grant change keeps the session and `writable` follows Write. `<TextEditor text
+  language label className />` draws it (CodeMirror in a shadow root: the page's CSP refuses the `<style>` it would
+  add) and shows a refused edit's words under it; a component that leaves editing awaits `text.session.flush()` in its
+  action, so the last keystroke is the owner's before it goes.
 
 ```tsx
 // wrong: no pending, the refusal goes nowhere, and nothing keeps the object held while the call is out
@@ -394,13 +396,13 @@ data only (`SlotValue`: no functions, so what acts on it is a plain module funct
 per part (a session, a thing) kept by the base for the page's life.
 
 ```ts
-// plugins/markdown-documents/draft.ts, document-view.tsx
-export const DocumentDraft = markdownDocumentsWeb.pageSlot<Draft | null>("draft", {
-	initial: null,
-	stored: { version: 1, schema: nullable(DraftValue), evict: "last" },
+// plugins/markdown-documents/editing.ts, document-view.tsx
+export const DocumentEditing = markdownDocumentsWeb.pageSlot<boolean>("editing", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
 });
-const [draft, setDraft] = usePageSlot(DocumentDraft, document); // useState's pair
-slotOf(host, DocumentDraft, document).set(null); // the same outside React: read, set, subscribe, remove
+const [editing, setEditing] = usePageSlot(DocumentEditing, document); // useState's pair
+slotOf(host, DocumentEditing, document).set(false); // the same outside React: read, set, subscribe, remove
 ```
 
 - A primitive slot without `stored` names its type: `pageSlot<boolean | undefined>("fold", { initial: undefined })`.
@@ -474,7 +476,7 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
   id (`IdOf<typeof Kind>`), or `undefined`: narrow the row by its kind and hold it in the row's component.
 
   ```tsx
-  const hold = useThing(DocumentKind, ws, idOf(DocumentKind, row), ["newest"]); // another kind's row: nothing held
+  const hold = useThing(DocumentKind, ws, idOf(DocumentKind, row), ["text"]); // another kind's row: nothing held
   ```
 
 ## Memo and keys
@@ -634,9 +636,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   ```
 
   The bar is on the page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's
-  own frame around its content (the coding app's rail, a session's bands of tabs) is `canvas` too, parted from the
-  content by hairlines, as Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's `fill-secondary`
-  (the focused band's tab in use) or the ghost fills (the rail's selected row).
+  own frame around its content (the coding app's rail) is `canvas` too, parted from the content by hairlines, as
+  Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's ghost fills (the rail's selected row). A
+  band of tabs is a code editor's: on `surface`, its tab in use on the content's `canvas`, framed in the band holding
+  the focus: a `fill-selected` hairline along its top, `border-secondary` ones along its sides (except at the group's
+  edge; the sides in a band without the focus too where other tabs stand beside it).
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
@@ -696,9 +700,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   (`plugins/things/sheet-frame.tsx`). **A question before an act**: a row's act asks in place, `ConfirmPopover {
   trigger, title, text, act, onConfirm, data? }`, a popover beside the row's act button (`trigger`) at its start, at
   every width, so it covers its own row's words and never another row's act (`plugins/things/confirm-popover.tsx`; a
-  sign-in's Sign out, `plugins/chrome/me-sign-ins.tsx`). Its
-  owner moves the focus on where the act takes the row away (the next row's act, else a heading): the popover then
-  leaves it there. An act with no row to anchor to (Restart server from the command menu) asks in
+  sign-in's Sign out, `plugins/chrome/me-sign-ins.tsx`). Closing the question returns focus without running the
+  trigger's own Base UI focus handlers: its tooltip stays closed, so the next Escape reaches the surrounding dialog.
+  Tab and hover still open the tooltip. Where the act takes the row away, its owner moves the focus on (the next
+  row's act, else a heading) and the popover leaves it there. An act with no row to anchor to (Restart server from
+  the command menu) asks in
   `ConfirmSheet { title, text, act, danger?, onConfirm, onClose }`, rendered while it asks (it opens as it mounts, its
   own history entry; `plugins/things/row-sheet.tsx`). Both: Cancel `[data-things-confirm-cancel]`, the act
   `[data-things-confirm-go]`, a refusal inside, only the act's outcome closing it while it is out, Back aborting its
@@ -739,8 +745,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
   applyPaneEdit(now, edit))}` (`usePageSlot`'s setter takes an updater, as React state's); a host writing its grid from
   elsewhere too applies the edit to its own latest value (`plugins/coding/area-moves.ts`) (target §21, "The pane grid").
-  A view that should start where its pane's tabs do pads by the grid's `--pane-inset` (each group sets it), with a
-  fallback for when it shows outside a grid: `padding-inline: var(--pane-inset, <its own inset>)`
+  A view that should start where its pane's first tab's content does (its icon, else its title) pads by the grid's
+  `--pane-inset` (each group sets it), with a fallback for when it shows outside a grid: `padding-inline:
+  var(--pane-inset, <its own inset>)`
   (`plugins/coding/coding.module.css`, `.areaView`).
   A pane whose view keeps mounted (a kind's view declaring `keepMounted`) is handed with `keepMounted: true`: while
   another pane shows, the layout keeps its content where it is, hidden, instead of unmounting it (a hidden pane takes
@@ -981,12 +988,13 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   on that page, which draws its choices with the commands plugin's `CommandGroup` and `CommandItem` (`/v1/web/commands`;
   a choice's `onPick` answers as a handler does, another `{ page }` going deeper, Backspace in the empty field back up;
   `onContinue` goes on within the page, Tab on the highlighted choice) and filters them by `useCommandMenuQuery()`
-  (`useCommandMenuInput().setQuery` sets the query, `useCommandMenuChip` adds a chip of the page's own to the field).
+  (`useCommandMenuInput().setQuery` sets the query, `useCommandMenuChip` adds a chip of the page's own to the field, a
+  parent's before its parts').
   A control opens the menu on a titled page with `useOpenCommandMenu()`.
 - **A narrower part** (a list whose Backspace deletes the selected row) wraps itself in `<CommandScope>`; the base and
   the built-ins draw every other scope (the page, the main area, each hosted view and pane, the sheets and popups, and
   what a title bar item or a drawer portals out of its scope). A command taking args declares their schema (`args`,
-  required by the type); its keys hand them. A view whose content needs its Ctrl chords (a terminal, a code editor) is `<CommandScope keeps="ctrl">`, and
+  required by the type); its keys hand them. A view whose content reads control characters (a terminal) is `<CommandScope keeps="control-keys">`, and
   its own key handling asks `useCommandTakes()` before taking a key, leaving one a command takes alone.
 - **A field's own keys** (the composer's Send: its meaning depends on its state) are commands too, so the person can
   change them; the field listens itself with `useKeyMatch(Send)` in its `onKeyDown` and calls `preventDefault()` on a
@@ -1054,17 +1062,18 @@ useEffect(() => {
 ```
 
 **A method's answer shown.** An answer fetched in an effect is stale at once: another's change never reaches it, and
-two answers race. Show the member the hold follows; a method that reads now (a document's `readVersion`) is for a
-reader that follows nothing, an agent's tool, or for what never changes (a version once written).
+two answers race. Show what the hold follows; a method that reads now (a document's `readText`) is for a reader that
+follows nothing, an agent's tool, or for what never changes (a widget's version once written).
 
 ```tsx
-// wrong: the newest read now, kept in state
-const [newest, setNewest] = useState<VersionRow | undefined>();
+// wrong: the text read now, kept in state
+const [markdown, setMarkdown] = useState<string | undefined>();
 useEffect(() => {
-	void action.run(async (ctx) => setNewest(await read.readVersion({}, ctx)));
+	void action.run(async (ctx) => setMarkdown((await read.readText({}, ctx)).markdown));
 }, [read]);
-// right: the followed member, named in the view's `read`: its first answer carries it, each change renders it
-const { newest } = held.data;
+// right: the text followed (a shared text opens as a session, `useCollabText`; a followed member is named in the view's
+// `read`, its first answer carrying it): each change renders it
+const text = useCollabText(DocumentText, held.can.read, held.can.write);
 ```
 
 **A sheet closed or a move made after its opening ended.** An answer that lands after the person closed the sheet

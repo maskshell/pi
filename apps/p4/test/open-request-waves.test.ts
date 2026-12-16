@@ -10,15 +10,17 @@
 // the address naming its view, whose hold leaves with `Locate`. The numbers, desktop and phone, as Anna (in Team and
 // Team 2 with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's
 // lists), its documents' fold and a document's row sheet from its ⋯ 0 (what the face holds already), the sheet's Open 2
-// (the view's hold, then its newest version read: a call, once the hold names the newest), a reload of the document's
-// address 2, a typed link to a document naming no view 3 (`Locate`, the view's hold, the version), the document's
+// (the view's hold, then its text opened: a call, once the hold is there), a reload of the document's
+// address 2, a typed link to a document naming no view 3 (`Locate`, the view's hold, the text), the document's
 // Settings face (its address's `/settings`, moved to in the document) 1, Back to the document within the linger 1 (its
-// hold kept, its version read again: a call is not held), Back to the workspace 0, "+ New here" 1 (the place's things
+// hold kept, its text opened again: a call is not held), Back to the workspace 1 (the document's text session leaves
+// as the view goes: its last word, a call the page doesn't wait on to draw), "+ New here" 1 (the place's things
 // list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
 // plugin is in, the coding plugin too: the chrome reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`),
-// so it adds no wave to a reload or a typed link (ERNDL-1510). A place's
-// Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its settings lists
-// and the kinds together in one wave, Back and opening it again none.
+// so it adds no wave to a reload or a typed link. Counted separately on Anna's loads: the defaults commands' one
+// `RolePlaces` hold, which can add a background wave (3 total on reload, 4 on a typed link; see `annasLoad`).
+// A place's Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its
+// settings lists and the kinds together in one wave, Back and opening it again none.
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
 // `PI_WORKSPACE` in the first wave, the defaults thing its row names a wave later (a thing's id comes from its list).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -215,28 +217,50 @@ async function waves(page: OpenedPage, action: string, shown: string): Promise<n
 	const mark = await b.evaluate<number>(`(() => { const at = window.__frames.length; ${action}; return at; })()`);
 	await b.wait(shown);
 	await b.wait(QUIET);
-	return counted(await b.evaluate<{ dir: string; kind: string }[]>(`window.__frames.slice(${mark})`));
+	return counted(await b.evaluate<Frame[]>(`window.__frames.slice(${mark})`));
 }
 
-/**
- * The page reloaded at its address (`path` none), or loaded at `path`: how many waves its first document took until
- * `shown` held (its hello apart).
- */
-async function loaded(page: OpenedPage, shown: string, path?: string): Promise<number> {
+/** A frame logged by `INSTRUMENT`: only a hold carries its text. */
+type Frame = { readonly dir: string; readonly kind: string; readonly text?: string };
+
+/** The frames until `shown` and quiet after a reload (`path` none) or a load at `path`. */
+async function loaded(page: OpenedPage, shown: string, path?: string): Promise<Frame[]> {
 	const b = page.browser;
 	await b.wait(QUIET);
 	if (path === undefined) await b.reload();
 	else await page.open(path);
 	await b.wait(shown);
 	await b.wait(QUIET);
-	return counted(await b.evaluate<{ dir: string; kind: string }[]>("window.__frames"));
+	return b.evaluate<Frame[]>("window.__frames");
+}
+
+/** The places whose defaults the reader may edit, for the defaults commands. */
+function defaultsPlaces(frame: Frame): boolean {
+	return (
+		frame.kind === "hold" &&
+		frame.text?.includes("pi.things.role-places") === true &&
+		frame.text.includes('"makes":"pi.sessions.defaults"')
+	);
+}
+
+/**
+ * Global's answer says Anna can't edit its defaults. Only then do the commands ask where she can edit some, so an
+ * owner who can edit Global's pays for no tree walk. Nothing drawn waits for that hold: it registers handlers for
+ * keys and the command menu. Count it apart since it can share a wave with the document or start one of its own.
+ */
+async function annasLoad(page: OpenedPage, shown: string, path?: string): Promise<number> {
+	const frames = await loaded(page, shown, path);
+	assert.equal(frames.filter(defaultsPlaces).length, 1, "one list of places for the defaults commands");
+	const firstAnswer = frames.findIndex((frame) => frame.dir === "in" && ANSWERS.has(frame.kind));
+	assert.ok(firstAnswer >= 0 && frames.findIndex(defaultsPlaces) > firstAnswer, "after the first wave");
+	return counted(frames.filter((frame) => !defaultsPlaces(frame)));
 }
 
 /** What answers a request: what a request sent after it waited for (an `ack` or an event answers none). */
 const ANSWERS: ReadonlySet<string> = new Set(["bound", "state", "result", "failed", "error", "loading", "gone"]);
 
 /** The request waves of `frames` (see the file's head). */
-function counted(frames: readonly { readonly dir: string; readonly kind: string }[]): number {
+function counted(frames: readonly Frame[]): number {
 	let count = 0;
 	let arrived = false;
 	for (const frame of frames) {
@@ -250,9 +274,7 @@ function counted(frames: readonly { readonly dir: string; readonly kind: string 
 }
 
 /** The contracts `frames` held, wave by wave (see `counted`), as `pi.<plugin>.<name>` names. */
-function heldPerWave(
-	frames: readonly { readonly dir: string; readonly kind: string; readonly text?: string }[],
-): string[][] {
+function heldPerWave(frames: readonly Frame[]): string[][] {
 	const result: string[][] = [];
 	let arrived = false;
 	for (const frame of frames) {
@@ -277,7 +299,7 @@ const moveTo = (path: string) => `history.pushState({ p4entry: crypto.randomUUID
 const pathTo = (ids: readonly string[], rest = "") => `/w/${ids.join("/")}${rest}`;
 
 describe("request waves per open", { skip: BROWSER_SKIP }, () => {
-	it("desktop: a workspace 2, a document from its row's sheet 2 (its reload too), its Settings 1, Back 1 then 0", async () => {
+	it("desktop: a workspace 2, a document from its row's sheet 2 (its reload too), its Settings 1, Back 1 then 1", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
 			await viewOrderAtPi(page, tree);
@@ -287,8 +309,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 					present('[data-things-settings="workspace"] [data-things-list]'),
 					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
-			// The view drawn: its newest version's text read.
-			const drawn = present('[data-markdown-documents-text="1"]');
+			// The view drawn: its text opened.
+			const drawn = present("[data-markdown-documents-text]");
 			const face = [
 				present('[data-things-settings="thing"]'),
 				present("[data-things-share] [data-things-share-row]"),
@@ -298,7 +320,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
 			// A workspace's link: its `Locate` and its `Workspace` together, then its face's lists.
-			seen.link = await loaded(page, workspace(tree.team), team);
+			seen.link = await annasLoad(page, workspace(tree.team), team);
 			// Its documents: one row with their count, folding open in place to what the face holds already.
 			seen.list = await waves(
 				page,
@@ -318,9 +340,9 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			// The document's address names its view: a reload holds it with the page's first holds.
 			await page.open(pathTo([tree.pi, tree.team], `/t/${tree.documents[1]}?view=pi.markdown-documents.document`));
 			await page.browser.wait(drawn);
-			seen.reload = await loaded(page, drawn);
-			// An address naming no view (a typed link): `Locate` decides the view, whose hold names the newest version: 3.
-			seen.typed = await loaded(page, drawn, pathTo([tree.pi, tree.team], `/t/${tree.documents[2]}`));
+			seen.reload = await annasLoad(page, drawn);
+			// An address naming no view (a typed link): `Locate` decides the view, whose hold opens the text: 3.
+			seen.typed = await annasLoad(page, drawn, pathTo([tree.pi, tree.team], `/t/${tree.documents[2]}`));
 			// "+ New here": the add sheet over what the face holds already (the place's things, its `makes`).
 			await page.open(team);
 			await page.browser.wait(workspace(tree.team));
@@ -332,7 +354,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				document: 2,
 				face: 1,
 				backToDocument: 1,
-				backToTeam: 0,
+				// The document's text session leaves as the view goes (its last word).
+				backToTeam: 1,
 				reload: 2,
 				typed: 3,
 				// What makes offers here and the things list an override kind's offer reads, held once it opens.
@@ -344,7 +367,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a workspace 2, a document from its row's sheet 2, Back 0", async () => {
+	it("phone: a workspace 2, a document from its row's sheet 2, Back 1", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			await viewOrderAtPi(page, tree);
@@ -354,12 +377,12 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 					present('[data-things-settings="workspace"] [data-things-list]'),
 					present(`[data-things-share="${w}"] [data-things-share-row]`),
 				].join(" && ");
-			// The view drawn: its newest version's text read.
-			const drawn = present('[data-markdown-documents-text="1"]');
+			// The view drawn: its text opened.
+			const drawn = present("[data-markdown-documents-text]");
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
-			seen.link = await loaded(page, workspace(tree.team), pathTo([tree.pi, tree.team]));
+			seen.link = await annasLoad(page, workspace(tree.team), pathTo([tree.pi, tree.team]));
 			seen.list = await waves(
 				page,
 				click('[data-things-kind-group="pi.markdown-documents.document"]'),
@@ -372,7 +395,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			);
 			seen.document = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), drawn);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
-			assert.deepEqual(seen, { link: 2, list: 0, sheet: 0, document: 2, backToTeam: 0 });
+			assert.deepEqual(seen, { link: 2, list: 0, sheet: 0, document: 2, backToTeam: 1 });
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);
@@ -425,16 +448,16 @@ describe("request waves of Global's session defaults", { skip: BROWSER_SKIP }, (
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
-			await loaded(page, present("[data-frame]"));
-			const frames = await page.browser.evaluate<{ dir: string; kind: string; text: string }[]>("window.__frames");
+			const frames = await loaded(page, present("[data-frame]"));
+			assert.ok(!frames.some(defaultsPlaces), "no list of places when the owner can edit Global's defaults");
 			const held = heldPerWave(frames);
 			// The list of Pi's defaults: held by `""`, never by Pi's id, so it waits for no answer.
 			const list = frames.filter(
 				({ kind, text }) =>
-					kind === "hold" && text.includes("pi.things.things-list") && text.includes("pi.sessions.defaults"),
+					kind === "hold" && text?.includes("pi.things.things-list") && text.includes("pi.sessions.defaults"),
 			);
 			assert.deepEqual(
-				list.map(({ text }) => text.includes('"workspace":""')),
+				list.map(({ text }) => text?.includes('"workspace":""')),
 				[true],
 				'one list of the defaults, at Pi by `""`',
 			);

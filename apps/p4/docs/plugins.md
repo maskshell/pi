@@ -25,6 +25,14 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 ```
 
 `server.ts` runs once per Pi as trusted code, `web.tsx` per tab as the person, `worker.ts` per session as its agent.
+A plugin that fails is left out and reported; only a required one stops the start: the six built-ins the base can't
+run without, and a third party's only when the device policy requires it or a required plugin requires it (target
+§21, "Required plugins").
+
+Where plugins come from: Pi's shipped plugins, the device policy's sources (each of their plugins required), the
+owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (the Pi's own, then the family's
+`~/.config/pi/plugins`). The device policy may leave out the owner's folders (`ownFolder: false`), limit the owner's
+sources (`allowSources`), require plugins by name and deny them (target §28, "The device policy's plugins section").
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
@@ -33,7 +41,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s
   `markdownDocumentsPlugin = plugin("pi.markdown-documents")` makes every name the plugin declares:
   `markdownDocumentsPlugin.thing("document", …)` is `pi.markdown-documents.document`,
-  `markdownDocumentsPlugin.table("versions", …)`, `markdownDocumentsPlugin.messages(catalog)`,
+  `markdownDocumentsPlugin.text("text")`, `markdownDocumentsPlugin.messages(catalog)`,
   `markdownDocumentsPlugin.view("document")`; and `markdownDocumentsPlugin.id(short)` every other name in a space
   plugins share (a `contribute` object, a page slot (its web maker's `pageSlot`), a telemetry counter, an error code).
   The plugin name is plain,
@@ -80,12 +88,16 @@ manifest it can't read or whose name is bad, a name under `pi` or `earendil` out
 shared folder (`~/.config/pi/plugins`) of a name the Pi's own plugin folder also has (shadowed: listed, no problem), a
 name another folder also claims (all of them refused: nobody takes a name silently, and a folder whose manifest is half
 saved keeps its last name while the Pi runs), a maker naming another plugin, any other field breaking its rule. Each
-folder is a row with its manifest, warnings and verdict (`ServerRuntime.plugins.rows()`); every signed-in person reads a
+folder is a row with its manifest, warnings and verdict (`ServerRuntime.plugins.rows()`), and so is a shared copy of a
+folder name the Pi's own folder has too (Chord shadows it: shadowed by the Pi's own row, or by the Pi's own broken
+folder's path; its manifest read for its row, claiming no name); every signed-in person reads a
 chosen plugin's title and description by name (`PluginInfo`). When the files can't be read (out of descriptors), the
 start fails ("p4: the plugins could not be read: …") and an apply is refused before anything loads, its change kept for
-the next apply. Until the manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin
-manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2), refused and shadowed folders still load, but for a
-folder claiming a name turned off, which never runs.
+the next apply. A refused or shadowed folder is excluded in the selection's hook: listed, never built or run on any
+host (one that ran before shows "refused · still running" until an Apply removes it). A refused folder of a root
+required as a whole but Pi's own (a test's tested root, an admin's folder of repositories) fails the start, naming it;
+a refused one of Pi's own plugins is judged by its name with the required set (a required plugin refused fails the
+start, any other is excluded).
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:
@@ -219,15 +231,22 @@ The built-ins follow the same split; `apps/p4/package.json` maps theirs as `/v1/
 A kind is data holding one Chord contract (`Kind.contract`) with one `version`.
 
 ```ts
-// markdown-documents/contract.ts (shortened: its version 1, which `DocumentKind` evolves)
-const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
+// markdown-documents/contract.ts (shortened, as a new kind declares it; the shipped `DocumentKind` reaches the same
+// members by evolving its earlier versions, §6)
+export const DocumentText = markdownDocumentsPlugin.text("text"); // text, textOpen, textEdit, textSelect, textCursors
+const DocumentKind = markdownDocumentsPlugin.thing("document", {
 	version: 1,
 	make: { atLeast: editor },
-	state: { newest: VersionRow },
-	methods: { readVersion: method(obj({ version: opt(DocumentVersion) }), VersionRead), /* writeVersion, edit, send */ },
+	state: { ...DocumentText.state },
+	methods: { ...DocumentText.methods, readText: method(obj({}), obj({ markdown: str() })), /* writeText, edit, send */ },
+	events: { ...DocumentText.events },
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["newest", "readVersion", "send"], atLeast: viewer },
-		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },
+		read: { label: messages.message("tickRead"), gives: ["readText", "send", ...DocumentText.reads], atLeast: viewer },
+		write: {
+			label: messages.message("tickWrite"),
+			gives: ["read", "writeText", "edit", ...DocumentText.writes],
+			atLeast: participant,
+		},
 	},
 	input: obj({ markdown: opt(DocumentMarkdown) }),
 });
@@ -289,10 +308,10 @@ const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
   save wins); the agent thing's `setModel({ conversation, model })` takes a whole `ModelChoice` (provider, model and
   thinking level are one value): the composer's picker and the session's `edit` tool write it whole, the part not
   changed as they last saw it, so of two changes at once the last commit wins; and a Markdown document's
-  `writeVersion({ markdown, base })` writes a version whole from `base`, the version the writer started from, refused in
-  the store's commit when another came since, so of two writes from one version the second is refused, never lost. A
-  whole-value method fits only where one editor owns the whole value, or the value is one piece, so nobody else can
-  change part of it meanwhile, or where it names what it started from and is refused when that moved.
+  `writeText({ markdown })` (an agent's whole new text) goes into the shared text as the one stretch where it differs
+  from the text now, merged with whoever types (people type through the text's own members, below), so what was typed
+  elsewhere stays. A whole-value method fits only where one editor owns the whole value, or the value is one piece, so
+  nobody else can change part of it meanwhile, or where it applies only what changed to the value as it is now.
 - `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
   `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
 
@@ -315,8 +334,14 @@ thingServer(host, CounterKind, {
 });
 ```
 
-**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`DocumentsStore`, `serveStore`
-in `markdown-documents/store.ts`): it owns the tables, keys rows by thing id, reads through named queries, writes one transaction each,
+**A text several people and agents edit at once needs no store either.** `<plugin>Plugin.text(short)` gives the members
+a kind spreads into its contract, `<plugin>Plugin.textServer` its server side, served through `thingServer`'s `texts`
+(the base keeps it, per thing, and retires it with the thing); the page binds it with `useCollabText` and draws it with
+`TextEditor` (target-api §4, "A text per thing"; the recipe `rc-pad`). Never a whole-text setter for such a text: two
+writers would undo each other (§2, "A method changes what it names").
+
+**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`WidgetsStore`, `serveStore` in
+`html-widgets/store.ts`): it owns the tables, keys rows by thing id, reads through named queries, writes one transaction each,
 and checks no caller. An id, a key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`,
 `PartyKey`, `EpochMs`, `KindName`; your own `VoteId` from `str<VoteId>()`, its brand named `<name>.<noun>` so no other
 plugin's id passes for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`,
@@ -325,35 +350,35 @@ plugin's id passes for it, names.md "Ids, keys and fields"); the rest are plain 
 the order it minted them, so new rows' keys sit together in their index (locality, not an order across processes). An
 id derived from a key is a UUIDv5, as `thingIdFor` makes a thing's; an id whose format a token or a protocol fixes
 keeps it, as a forward's DNS label does (target §2, "Typed ids"). Columns carry no bounds or patterns (argument schemas
-check them). Keys and conditions are checked by brand: `tx.get(versions, { document: workspace, version })`, or
-`eq(row.document, workspace)`, doesn't compile (a condition takes its column's type; name a wider one to compare as it:
+check them). Keys and conditions are checked by brand: `tx.get(versions, { widget: workspace, version })`, or
+`eq(row.widget, workspace)`, doesn't compile (a condition takes its column's type; name a wider one to compare as it:
 `inArray<ThingId>(r.machine, things)`).
 
 ```ts
 export type VoteId = Brand<string, "acme.polls.vote">; // a plugin's own id, named <name>.<noun>
 export const VoteId = str<VoteId>();
 
-// markdown-documents/store.ts (shortened)
-const Versions = markdownDocumentsPlugin.table("versions", { version: 1,
-	columns: { document: DocumentId, version: int(), markdown: str(), writtenAt: EpochMs },
-	key: ["document", "version"] });
+// html-widgets/store.ts (shortened)
+const Versions = htmlWidgetsPlugin.table("versions", { version: 1,
+	columns: { widget: WidgetId, version: int(), html: str(), writtenAt: EpochMs },
+	key: ["widget", "version"] });
 
-host.serve(DocumentsStore, (_params, self) => {
+host.serve(WidgetsStore, (_params, self) => {
 	const versions = self.table(Versions);
 	return {
 		versions: self.queries(
 			versions,
 			{ map: ({ version, writtenAt }) => ({ version, writtenAt }), reads: ["version", "writtenAt"] },
-			// The key: the document fixed, its versions the newest first.
+			// The key: the widget fixed, its versions the newest first.
 			{
-				ofDocument: ({ document }) =>
-					query(Versions).where((row) => eq(row.document, document)).orderBy((row) => row.version, "desc"),
+				ofWidget: ({ widget }) =>
+					query(Versions).where((row) => eq(row.widget, widget)).orderBy((row) => row.version, "desc"),
 			},
 		),
-		read: ({ document, version }, ctx) => self.tx(async (tx) => {
-			const row = version === undefined ? await newestIn(tx, document) : await tx.get(versions, { document, version });
-			if (row === undefined) throw noVersion(document, version);
-			return { version: row.version, writtenAt: row.writtenAt, markdown: row.markdown };
+		read: ({ widget, version }, ctx) => self.tx(async (tx) => {
+			const row = version === undefined ? await newestIn(tx, widget) : await tx.get(versions, { widget, version });
+			if (row === undefined) throw noVersion(widget, version);
+			return { version: row.version, writtenAt: row.writtenAt, html: row.html };
 		}, ctx),
 	};
 });
@@ -364,21 +389,27 @@ things layer admits; `implement` only reads and writes. Its `thing` and the hook
 (`IdOf<typeof DocumentKind>`, aliased `DocumentId` beside the kind), so one kind's id can't reach another's store.
 
 ```ts
+// Every document's live text: the base keeps it per thing and retires it with the thing.
+const Text = markdownDocumentsPlugin.textServer(DocumentKind, DocumentText, { maxLength: DOCUMENT_BYTES_MAX, check: checkSize });
+
 thingServer(host, DocumentKind, {
-	implement: ({ thing, self }) => {
-		const store = self.get(DocumentsStore, {});      // self.get only in the factory
+	texts: [Text],
+	implement: ({ thing, caller, self }) => {
+		const text = Text.at(self, thing, caller);          // in the factory only, as `self.get`
 		return {
-			newest: () => newestOf(self, store, thing),    // a builder: runs only for a caller granted `newest`
-			readVersion: ({ version }, ctx) =>
-				store.read({ document: thing, ...(version === undefined ? {} : { version }) }, ctx),
-			writeVersion: ({ markdown, base }, ctx) => store.write({ document: thing, markdown, base }, ctx),
-			// edit, saveUrl, send
+			...text.members,                                 // text, textOpen, textEdit, textSelect, textCursors
+			readText: async (_args, ctx) => ({ markdown: (await text.read(ctx)).text }),
+			writeText: async ({ markdown }, ctx) => {
+				await text.setText(markdown, ctx);             // the one stretch that differs, merged with whoever types
+				return null;
+			},
+			// edit (text.replace), send
 		};
 	},
-	making: async ({ thing, input }, ctx) => {        // the first version, before the commit that makes the thing
-		await (await ctx.get(DocumentsStore, {})).write({ document: thing, markdown: input.markdown ?? "" }, ctx);
+	making: async ({ thing, input }, ctx) => {           // the first text, before the commit that makes the thing
+		await Text.start(thing, input.markdown ?? "", ctx);
 	},
-	deleted: async (thing, ctx) => {
+	deleted: async (thing, ctx) => {                     // what the kind keeps of its own (the text goes with the thing)
 		await (await ctx.get(DocumentsStore, {})).clear({ document: thing }, ctx);
 	},
 });
@@ -473,19 +504,21 @@ Interface names are reserved in the kind; a plain interface member stays plain; 
 interface tick. Native code goes through the owner's registries keyed by kind
 (`MachineHosts` in `environments/contract.server.ts`).
 
-**Device policy.** An admin's `pi.json` may restrict a kind only if the kind says it may: `thingServer`'s
+**Device policy.** An admin's `pi.json` entry naming a kind applies only if the kind says it may: `thingServer`'s
 `policy: { restrict: {} }` lets `make` refuse it (model providers, SSH machines); `restrict: { runs }` also lets
 `allow` and `deny` judge what each thing runs (an MCP server's address), which the kind then keeps as a fact of the
-thing's row through one write path: mark, write with `writeBlock` in the check, settle. Seeded kinds and workspace
+thing's row through one write path: mark, write with `writeBlock` in the check, settle. An entry naming an interface
+whose owner lets policy restrict it (`thingInterface(host, Face, { restrict: true })`) also binds the kinds
+implementing it that declare no `restrict` (seeded ones excepted). Seeded kinds and workspace
 kinds are never restricted. A blocked thing gives no answer, to server code neither, so a kind's own code needs no
-check of its own, except a live connection: it holds `ThingBlocks { thing, kind }` and runs only while `runBlock`
-admits what it captured. Target [§4](target-api.md), "Device policy"; recipe "I want my kind to be restrictable by an
+check of its own, except a live connection: it holds `ThingBlocks { thing, kind }` and runs only while its `block` is
+`null`, and for a runs kind while `runBlock` admits what it captured. Target [§4](target-api.md), "Device policy"; recipe "I want my kind to be restrictable by an
 admin".
 
 ## 5. Messages, refusals, routes
 
 **Messages** (`markdown-documents/messages.ts`). `markdownDocumentsPlugin.messages(catalog)`: the namespace is the
-plugin name; keys are names (`noVersion`), never English.
+plugin name; keys are names (`tooLarge`), never English.
 A message sent as data is `messages.message("key", …)`; plurals and dates are catalog functions.
 Contribute `messages.translations` to `Translations`. Prompts, tool descriptions, logs and codes stay English. Test:
 `checkCatalog(messages)`.
@@ -493,10 +526,14 @@ Contribute `messages.translations` to `Translations`. Prompts, tool descriptions
 **Refusals** are thrown inside the write's transaction: English text for logs and agents, a message for people.
 
 ```ts
-// markdown-documents/store.ts
-function noVersion(document: DocumentId, version: number | undefined) {
-	const which = version === undefined ? "no version" : `no version ${version}`;
-	return invalid("args", `markdown-documents: ${document} has ${which}`, { message: messages.message("noVersion") });
+// markdown-documents/server.ts: the text's `check`, run in the server edit's commit before anything is written
+function checkSize(text: string): void {
+	const bytes = Buffer.byteLength(text, "utf8");
+	if (bytes <= DOCUMENT_BYTES_MAX) return;
+	const mib = (bytes / (1024 * 1024)).toFixed(1);
+	throw invalid("args", `markdown-documents: the document is ${mib} MiB (${bytes} bytes of UTF-8); at most 2 MiB`, {
+		message: messages.message("tooLarge"),
+	});
 }
 ```
 
@@ -686,9 +723,12 @@ what you compose ([page.md](page.md), "Identity", with the code).
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.
-- **markdown-documents** (it took over notes as the model kind): `contract.ts` (`DocumentKind`, a version 1 evolved),
-  `store.ts` (`DocumentsStore`, `serveStore`), `server.ts` (`thingServer`; `newestOf`, the newest version live per
-  holder; `making` and `deleted`), `messages.ts`, `web.tsx`.
+- **markdown-documents** (it took over notes as the model kind): `contract.ts` (`DocumentKind`, earlier versions
+  evolved: a text added with `addMembers`), `server.ts` (`thingServer` with `texts`; `Text.at`, `Text.start` in
+  `making`, `check`), `store.ts` (`DocumentsStore`: the versions kept from before the live text, read by the text's
+  first open), `document-view.tsx` (`useCollabText`, `TextEditor`), `messages.ts`, `web.tsx`.
+- **html-widgets**: `store.ts` (`WidgetsStore`, `serveStore`: a table keyed by the thing, its named queries),
+  `server.ts` (`newestOf`, the newest version live per holder through a live query).
 - **tools**: `contract.ts` (`CodingToolsKind`: a switch as state, `disabled`, Read for all, Use for agents, Edit per
   party, `seed`, `override`), `server.ts` (`CodingToolsStore`, a store keyed by the thing, `making` and `deleted`).
 - **environments**: `contract.ts` (`MachineV1`, an interface; `ThisDevice`, a kind implementing it),

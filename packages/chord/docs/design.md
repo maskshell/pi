@@ -4029,7 +4029,9 @@ Order: the server, then every running worker by the same rules, then the clients
   alone, for an app that checks a repository before anything reads it (an inert preview): it writes the repository into
   `dir` (made: an existing one is refused) and nothing else (no discovery, no naming, no dependencies), refusing an npm
   package whose archive holds more than the bound decompressed (its entries with their tar headers, counted from the
-  gzip stream: the most extracting it can write, whatever the headers claim) before extracting it. Every command of an
+  gzip stream: the most extracting it can write, whatever the headers claim) before extracting it, rejecting with
+  `FetchRefused` (`reason: "unpacked_too_large"`, `max`): a refusal the app tells in its own words, apart from a
+  command that failed. Every command of an
   install (git, npm, tar) runs in a process group of its own (`command.ts`; a process tree through `taskkill` on
   Windows), killed with whatever it started and awaited, its killer too, when the context aborts (rejecting with its
   reason), its output bounded to its last 64 KiB in a failure's message.
@@ -5229,8 +5231,10 @@ const accepted = checkAccepts(NotesV2, {
   `changeTick(name, { label?, gives? })` (a label alone keeps the fingerprint) and `splitTick(from, { to: { label?,
   gives? }, … })` (new names only, at least two; ticks that gave `from` give all of them), for a local contract's keyed
   members `keyed`, `addKeyed`, `removeKeyed` (slice 7b; owner,
-  2026-10-26: keyed members' versions are mapped per key), and for event members `event`, `addEvent`, `removeEvent`
-  (decision "Events: fire-and-forget members"). Every version is materialized and fingerprinted at declaration, so an old plugin's own copy of
+  2026-10-26: keyed members' versions are mapped per key), for event members `event`, `addEvent`, `removeEvent`
+  (decision "Events: fire-and-forget members"), and `addMembers({ state?, methods?, events? })`, a group of new
+  members at once, each added and typed as its single add would be (a group a plugin spreads into a new declaration,
+  such as p4's shared text, added to an existing one; decision "A group of members added at once"). Every version is materialized and fingerprinted at declaration, so an old plugin's own copy of
   v1 computes the same fingerprint; no build step, no generated files, no hand-copied fingerprints. Edits compose in
   order, each checked against the draft as it stands; at the end of a version its ticks are checked against its
   members (every name exists, no cycle) and the names against the history (a name is a member or a tick, never both).

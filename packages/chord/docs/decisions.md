@@ -5835,3 +5835,33 @@ Refines "References share one wire hold".
 - **Cost:** the hook once per discovery (2-8 ms today plus the app's reads), one pass to split; a discovery waits for
   the one before it (milliseconds). A hook that never settles holds later discoveries until it settles, its caller
   aborts (that ends the active discovery) or the close; a first-use caller's abort ends only its own wait.
+
+## A group of members added at once (ERNDL-1868, 2026-12-16; the owner: "addMembers is fine")
+
+- **Problem:** a member group a plugin spreads into a new declaration (p4's shared text: a state member, three
+  methods, an event member, and the names its ticks give) is added to an existing kind's next version one member at a
+  time, each name and schema written out by hand (`addState("text", Text.state.text)`, `addMethod("textOpen",
+  Text.methods.textOpen.args, Text.methods.textOpen.result)`, …). A helper outside Chord can't do it typed: the editor's
+  types after a chain of edits are Chord's own, so a helper would have to cast away the members' types that holders
+  rely on.
+- **Rule:** the member editor gets `addMembers({ state?, methods?, events? })`. Each entry is added as `addState`,
+  `addMethod` and `addEvent` add it, in that order, with their checks (a name declared already is refused, a method is
+  read, an event is JSON only), and the same changes recorded: the version's fingerprint and changes equal the single
+  adds'. The types put each added member on its side exactly as the single adds do. Other properties of the argument
+  are not read, so the group itself is passed. Ticks stay tick edits of the same version. Keyed members keep
+  `addKeyed` (a local contract's, with its key).
+- (Design §27 "Versions and adapters"; tests: `evolve.test.ts`, "adding a group of members".)
+
+## fetchPlugin's size refusal is typed (ERNDL-1737, 2026-12-16; the owner said yes)
+
+- **Problem:** `fetchPlugin` refused an npm package over `maxUnpackedBytes` with a plain `Error` whose message said so.
+  An app telling that refusal apart from a failed command (p4 shows "unpacks to more than 256 MiB" as a refusal, a
+  failed `npm pack` as a failure with its output in the log) had to match the message's text, which nothing promised.
+- **Rule:** the refusal rejects with `FetchRefused` (`@earendil-works/chord/plugins`): `reason: "unpacked_too_large"`
+  and the `max` it was refused against, its message as before. Every other failure (a command, a read, an abort) keeps
+  its kind.
+- **Why not a ChordError code:** the error never crosses a link, and a new code or reason changes the error table,
+  which bumps the link protocol for every peer; an error class of the plugins component's own costs nothing.
+- (Design "Plugins", installing; tests: `install.test.ts`, "packs an npm package without its scripts, refuses one over
+  the bound before extracting it".)
+

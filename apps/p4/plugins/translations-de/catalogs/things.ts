@@ -126,6 +126,13 @@ export const catalog = {
 		policyNoSuchField: "Diese Art hat kein solches Feld.",
 		policyFieldInvalid: "Kein gültiger Wert für dieses Feld.",
 		policyNoLock: "Diese Art nimmt Werte, aber keine Sperre.",
+		policyFieldOverridden: (by: string): string =>
+			by === "admin"
+				? "Stattdessen durch die Geräterichtlinie gesetzt."
+				: by === "organization"
+					? "Stattdessen durch die Richtlinie deiner Organisation gesetzt."
+					: "Stattdessen in pi.json gesetzt.",
+		policyPushUnanswered: "Die Übernahme wurde nicht abgeschlossen.",
 		policyNeedsRuns: (field: string): string =>
 			`Bei dieser Art lässt sich nur das Anlegen verbieten: nichts zu ${field === "deny" ? "verbieten" : "erlauben"}, daher ist sie nicht verfügbar.`,
 		policyKept: (by: string) =>
@@ -141,5 +148,13 @@ export const catalog = {
 					? "Etwas darin wird von der Richtlinie deiner Organisation gehalten: verschiebe es zuerst hinaus."
 					: "Etwas darin wird von der Geräterichtlinie gehalten: verschiebe es zuerst hinaus.",
 		renameFailed: (why: string) => `Das hat nicht funktioniert: ${why}`,
+		textTooLong: "Der Text wäre länger als erlaubt.",
+		textUnconfirmed:
+			"Bearbeitungen, während diese Seite lange weg war, konnten nicht bestätigt werden und wurden nicht übernommen.",
+		textSplitsCharacter: "Eine Ersetzung würde ein Zeichen teilen.",
+		textMoved: "Der Text wurde inzwischen neu geordnet: versuche es erneut.",
+		textAgent: "Agent",
+		textNotFound: "Der zu ersetzende Text steht nicht im Text.",
+		textNotUnique: "Der zu ersetzende Text steht mehrmals im Text.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

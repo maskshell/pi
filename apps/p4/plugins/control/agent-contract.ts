@@ -1,5 +1,6 @@
 // What a session's agents may do to the server (`pi.control.agent-plugins { session }`, target §21): apply, restart,
-// read the config files, list the plugins and turn them on and off, only while the session's agents hold Work on This device: the power of a shell on the server's machine.
+// read the config files, list the plugins, turn them on and off and change the plugin sources, only while the
+// session's agents hold Work on This device: the power of a shell on the server's machine.
 // Not in the contract: only the control plugin's own worker facet holds it.
 
 import {
@@ -16,6 +17,7 @@ import {
 	opt,
 	PluginName,
 	PluginOrigin,
+	PluginSourceKey,
 	PluginSwitch,
 	Server,
 	SessionId,
@@ -24,6 +26,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 
 /** An apply's fields as the agents get them (`AgentApplied`; the apply tool's answer adds its kind). */
@@ -104,6 +107,25 @@ const AgentPluginsV3 = controlPlugin.remote("agent-plugins", {
  * or off through `ServerRuntime.plugins.change`, answered refused, delivered or owed), both only with Work on This
  * device.
  */
-export const AgentPlugins = evolve(AgentPluginsV3, (e) =>
+const AgentPluginsV4 = evolve(AgentPluginsV3, (e) =>
 	e.addMethod("list", obj({}), AgentPluginList).addMethod("switch", SwitchRequest, ChangeAnswer),
 );
+
+/**
+ * Version 5 adds the plugin sources (`pi.control.sources`), each only with Work on This device as apply: `sources` (the
+ * rows), `install` (look up and install in one call: no confirm, as the call itself shows in the transcript),
+ * `removeSource`, `update` (one source, or every source with an update), `retrySource` and `checkUpdates` (reads
+ * only; the rows after).
+ */
+const AgentPluginsV5 = evolve(AgentPluginsV4, (e) =>
+	e
+		.addMethod("sources", obj({}), arr(SourceRow))
+		.addMethod("install", obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswer)
+		.addMethod("removeSource", obj({ source: PluginSourceKey }), SourcesChanged)
+		.addMethod("update", obj({ source: opt(PluginSourceKey) }), SourcesChanged)
+		.addMethod("retrySource", obj({ source: PluginSourceKey }), SourcesChanged)
+		.addMethod("checkUpdates", obj({}), arr(SourceRow)),
+);
+
+/** Version 6: `switch` answers each switched plugin's state after the change too (`SwitchedAnswer`). */
+export const AgentPlugins = evolve(AgentPluginsV5, (e) => e.result("switch", SwitchedAnswer));

@@ -45,6 +45,23 @@ export type FetchOptions = InstallOptions & {
 	readonly maxUnpackedBytes?: number;
 };
 
+/**
+ * What `fetchPlugin` rejects with when it refuses a source by what it holds, before anything of it is written:
+ * `unpacked_too_large`, an npm package whose archive holds more than `max` bytes decompressed. Its `reason` is the
+ * caller's to tell people in its own words; its message names the package for a log.
+ */
+export class FetchRefused extends Error {
+	readonly reason: "unpacked_too_large";
+	readonly max: number;
+
+	constructor(reason: "unpacked_too_large", max: number, message: string) {
+		super(message);
+		this.name = "FetchRefused";
+		this.reason = reason;
+		this.max = max;
+	}
+}
+
 /** Where `installPlugin` installs from: a git repository at a ref (a branch, tag or commit), or an npm package. */
 export type PluginSource =
 	| { readonly kind: "git"; readonly git: string; readonly ref: string }
@@ -126,7 +143,7 @@ export async function installPlugin(
  * working directory) and does nothing else: no discovery, no naming, no dependencies, nothing of the repository read or
  * run. From git a shallow fetch of the ref, checked out; from npm the packed package (`npm pack --ignore-scripts`, in a
  * hidden folder beside `dir`, removed after), refused when its archive holds more than `options.maxUnpackedBytes`
- * decompressed, then extracted. Refused: a source option (`-…`), an invalid package name, an existing `dir` (left as it
+ * decompressed (`FetchRefused`, reason `unpacked_too_large`), then extracted. Refused: a source option (`-…`), an invalid package name, an existing `dir` (left as it
  * is). On a failure or an abort (rejecting with the context's reason) the folder it made is removed, every command's
  * process group killed and awaited first.
  */
@@ -320,7 +337,7 @@ async function unpack(
 		const file = join(packed, tarball);
 		const max = options.maxUnpackedBytes;
 		if (max !== undefined && (await archiveSize(file, max, what, context)) > max) {
-			throw new Error(`${what}: unpacks to more than ${max} bytes`);
+			throw new FetchRefused("unpacked_too_large", max, `${what}: unpacks to more than ${max} bytes`);
 		}
 		await runCommand("tar", ["-xzf", file, "--strip-components=1", "-C", dir], packed, `extracting ${name}`, context);
 	} finally {
@@ -328,7 +345,7 @@ async function unpack(
 	}
 }
 
-/** What stops `archiveSize`'s read once past its bound: an intended end, told apart from a failure by identity. */
+/** What stops `archiveSize`'s read once past its bound: an intended end, not a failure. */
 const PAST_BOUND = new Error("past the bound");
 
 /**
@@ -338,6 +355,9 @@ const PAST_BOUND = new Error("past the bound");
  */
 async function archiveSize(file: string, max: number, what: string, context: Context): Promise<number> {
 	let total = 0;
+	// Told by this flag, not by the rejection: Node 22's pipeline rejects with an AbortError, not with what the stage
+	// threw, once that stage ends the read early (Node 26 rejects with what it threw).
+	let pastBound = false;
 	try {
 		// Settles only once every stage finished, the file closed.
 		await pipeline(
@@ -346,14 +366,17 @@ async function archiveSize(file: string, max: number, what: string, context: Con
 			async (archive: AsyncIterable<Buffer>) => {
 				for await (const chunk of archive) {
 					total += chunk.length;
-					if (total > max) throw PAST_BOUND;
+					if (total > max) {
+						pastBound = true;
+						throw PAST_BOUND;
+					}
 				}
 			},
 			{ signal: context.abortSignal },
 		);
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
-		if (error !== PAST_BOUND) {
+		if (!pastBound) {
 			const why = error instanceof Error ? error.message : String(error);
 			throw new Error(`${what}: the packed archive can't be read: ${why}`, { cause: error });
 		}

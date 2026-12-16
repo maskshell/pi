@@ -5,8 +5,8 @@
 // agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
 // is refused saying why (a restart would only stop it); the config tool reads the config files through their display,
 // checked; the list shows each plugin's switch and state, the switch turns a plugin off and on again, and a refused
-// switch is an error result with the refusal its value (a script gets the value). A supervised
-// server's restart end to end is `agent-e2e.test.ts`'s.
+// switch is an error result with the refusal its value (a script gets the value); the plugin source tools install a
+// folder source and list it, behind the same Work. A supervised server's restart end to end is `agent-e2e.test.ts`'s.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -32,6 +32,7 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import { manifestOf } from "../../../test/support.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
 const CONTROL = fileURLToPath(new URL("../", import.meta.url));
@@ -130,8 +131,9 @@ async function runs(folder: string): Promise<boolean> {
 
 /** Writes `text` as the user-root plugin `edited`'s server facet. */
 async function edit(text: string): Promise<void> {
-	await mkdir(t.userRoot, { recursive: true });
-	await writeFile(join(t.userRoot, "edited.server.ts"), text);
+	await mkdir(join(t.userRoot, "edited"), { recursive: true });
+	await writeFile(join(t.userRoot, "edited", "plugin.json"), manifestOf("edited"));
+	await writeFile(join(t.userRoot, "edited", "server.ts"), text);
 }
 
 /** Shows or hides This device in the session: hidden, the session's agents hold no Work on it. */
@@ -164,7 +166,7 @@ describe("the agents' apply, restart and config", () => {
 		assert.ok(failed.seq > applied.record.seq);
 		const lines = failed.failed.find(({ plugin }) => plugin === "edited")?.lines ?? [];
 		assert.ok(
-			lines.some((line) => /edited\.server\.ts:\d+:\d+: /.test(line)),
+			lines.some((line) => /^server\.ts:\d+:\d+: /.test(line)),
 			`the failure's located lines: ${JSON.stringify(failed)}`,
 		);
 		assert.equal(await applyStatus(), "error", "a failed apply is an error result, its record still the value");
@@ -182,13 +184,33 @@ describe("the agents' apply, restart and config", () => {
 				const list = await tools.pi__control__plugins__list({}).then(() => "listed", (e) => e.message);
 				const turned = await tools.pi__control__plugins__switch({ plugins: ["pi.ssh"], on: false })
 					.then(() => "switched", (e) => e.message);
-				return { apply, restart, config, list, turned };
-			`)) as { apply: string; restart: string; config: string; list: string; turned: string };
-			for (const said of [refused.apply, refused.restart, refused.config, refused.list, refused.turned])
+				const sources = await tools.pi__control__plugins__sources({}).then(() => "listed", (e) => e.message);
+				const install = await tools.pi__control__plugins__install({ source: "npm:acme" }).then(() => "installed", (e) => e.message);
+				return { apply, restart, config, list, turned, sources, install };
+			`)) as Record<"apply" | "restart" | "config" | "list" | "turned" | "sources" | "install", string>;
+			for (const said of Object.values(refused))
 				assert.match(said, /need Work on This device/, "no Work on This device: refused, saying so");
 		} finally {
 			await showDevice(true);
 		}
+	});
+
+	it("installs a folder plugin source and lists it; a removal of a source not listed is an error result", async () => {
+		const folder = join(t.dataDir, "..", "agents-plugin");
+		await mkdir(folder, { recursive: true });
+		await writeFile(
+			join(folder, "plugin.json"),
+			JSON.stringify({ name: "ana.agents", version: "1.0.0", title: "Agents", description: "Agents." }),
+		);
+		await writeFile(join(folder, "server.ts"), SERVER_OK);
+		const done = (await script(`
+			const installed = await tools.pi__control__plugins__install({ source: ${JSON.stringify(folder)} });
+			const listed = await tools.pi__control__plugins__sources({});
+			const removed = await tools.pi__control__plugins__remove({ source: "npm:@acme/none" }).then(() => "removed", (e) => e.message);
+			return { installed: installed.kind, plugins: installed.plugins, sources: listed.sources.map((row) => row.layer ?? row.listing.layer), removed };
+		`)) as { installed: string; plugins: string[]; sources: string[]; removed: string };
+		assert.deepEqual([done.installed, done.plugins, done.sources], ["installed", ["ana.agents"], ["app"]]);
+		assert.match(done.removed, /no such plugin source is listed/);
 	});
 
 	it("refuses a restart in a subagent's conversation: the main agent's only (scope main)", async () => {
@@ -253,6 +275,40 @@ describe("the agents' apply, restart and config", () => {
 			new RegExp(marker),
 			"no credential in the answer or its text",
 		);
+	});
+
+	it("reads this Pi's mcp.json through its display: each server's name present, the keeper's records value-free", async () => {
+		const marker = "SECRET-MARKER-mcp";
+		await writeFile(
+			join(t.dataDir, "mcp.json"),
+			JSON.stringify({
+				mcpServers: {
+					web: { url: `https://mcp.example/mcp?key=${marker}` },
+					headers: { url: "https://h.example/mcp", headers: { Authorization: `Bearer ${marker}` } },
+				},
+			}),
+		);
+		const read = (await script("return await tools.pi__control__plugins__config({ check: true });")) as {
+			files: {
+				name: string;
+				layers: { layer: string; leaves: { at: string; value?: unknown; present?: true }[] }[];
+				entries: { at: string; status: string; text: string }[];
+			}[];
+		};
+		const mcp = read.files.find(({ name }) => name === "mcp.json");
+		assert.deepEqual(mcp?.layers.find(({ layer }) => layer === "pi")?.leaves, [
+			{ at: "/mcpServers/web", present: true },
+			{ at: "/mcpServers/headers", present: true },
+		]);
+		assert.deepEqual(mcp?.entries.map(({ at, status }) => [at, status]).sort(), [
+			["/mcpServers/headers", "not-applied"],
+			["/mcpServers/web", "applied"],
+		]);
+		const text = h
+			.results()
+			.filter(({ tool }) => tool === "codemode")
+			.at(-1)!.text;
+		assert.doesNotMatch(`${text}${JSON.stringify(read)}`, new RegExp(marker), "no value in the answer or its text");
 	});
 
 	it("refuses a restart where no supervisor runs the server, saying why", async () => {
