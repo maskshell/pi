@@ -25,8 +25,10 @@ import { messages as backup } from "@earendil-works/p4/v1/backup";
 import { messages as canvas } from "@earendil-works/p4/v1/canvas";
 import { messages as coding } from "@earendil-works/p4/v1/coding";
 import { messages as commands } from "@earendil-works/p4/v1/commands";
+import { messages as contextTools } from "@earendil-works/p4/v1/context";
 import { messages as control } from "@earendil-works/p4/v1/control";
 import { messages as debug } from "@earendil-works/p4/v1/debug";
+import { messages as docs } from "@earendil-works/p4/v1/docs";
 import { messages as environments } from "@earendil-works/p4/v1/environments";
 import { messages as files } from "@earendil-works/p4/v1/files";
 import { messages as git } from "@earendil-works/p4/v1/git";
@@ -43,7 +45,6 @@ import { messages as preferences } from "@earendil-works/p4/v1/preferences";
 import { messages as prompt } from "@earendil-works/p4/v1/prompt";
 import { messages as providers } from "@earendil-works/p4/v1/providers";
 import { messages as radius } from "@earendil-works/p4/v1/radius";
-import { messages as search } from "@earendil-works/p4/v1/search";
 import { messages as secrets } from "@earendil-works/p4/v1/secrets";
 import { messages as sessions } from "@earendil-works/p4/v1/sessions";
 import { messages as signIn } from "@earendil-works/p4/v1/sign-in";
@@ -69,8 +70,10 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"chrome/messages.ts": chrome,
 	"coding/messages.ts": coding,
 	"commands/messages.ts": commands,
+	"context/messages.ts": contextTools,
 	"control/messages.ts": control,
 	"debug/messages.ts": debug,
+	"docs/messages.ts": docs,
 	"markdown-documents/messages.ts": documents,
 	"environments/messages.ts": environments,
 	"files/messages.ts": files,
@@ -88,7 +91,6 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"prompt/messages.ts": prompt,
 	"providers/messages.ts": providers,
 	"radius/messages.ts": radius,
-	"search/messages.ts": search,
 	"secrets/messages.ts": secrets,
 	"sessions/messages.ts": sessions,
 	"sign-in/messages.ts": signIn,
@@ -174,6 +176,7 @@ it("contributes German catalog functions, including plurals and dates, through T
 		assert.deepEqual(index.locales, ["de", "en"]);
 		const language = createLanguage("de", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(chrome.in(language)("language"), "Sprache");
+		assert.equal(docs.in(language)("kindTitle"), "Dokumentation");
 		assert.equal(thingsPage.in(language)("days", 1), "1 Tag");
 		assert.equal(thingsPage.in(language)("days", 3), "3 Tage");
 		const at = new Date(2026, 10, 3, 14, 5).getTime();

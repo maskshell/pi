@@ -24,13 +24,13 @@ secrets are kept, and who may use and change it.
 
 No tools of their own: a host is a machine, so with Work on it your coding tools and terminals run there. Find hosts
 with `pi__things__workspace__things({ kind: "pi__ssh__host" })` (or every machine with `"pi__environments__machine"`)
-and move with `pi__sessions__session__edit({ location: { machine, folder } })`.
+and move with `pi__sessions__session__configure({ location: { machine, folder } })`.
 
 ```ts
 const hosts = await tools.pi__things__workspace__things({ kind: "pi__ssh__host" });
 const host = hosts.find((h) => h.may.includes("work"));
 if (host === undefined) return "no SSH host I may work on here";
-await tools.pi__sessions__session__edit({ location: { machine: host.thing, folder: "/srv/app" } });
+await tools.pi__sessions__session__configure({ location: { machine: host.thing, folder: "/srv/app" } });
 ```
 
 Agents never see an address, a sign-in or a key: those are Edit's, a people's tick.
@@ -83,8 +83,8 @@ Agents never see an address, a sign-in or a key: those are Edit's, a people's ti
 - In Pi's data folder, `ssh/`: `known_hosts` (the trusted keys, written only by the server), `keys/` (Pi's public key
   files), `routes/` (each host's own ssh configuration); the agent's and masters' pids, so a server starting after a
   crash stops what the crashed one left.
-- The server needs pi-env's daemon for each host's system: a release carries them; `P4_PI_ENV_DAEMONS` names another
-  folder laid out as pi-env's `bin/` (`pi:testing`).
+- The server needs pi-env's daemon for each host's system: a release carries them; `PI_ROAM_PI_ENV_DAEMONS` names
+  another folder laid out as pi-env's `bin/` (`pi:testing`).
 
 ## More
 

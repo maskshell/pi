@@ -108,7 +108,7 @@ the session's providers offer, a conversation of the session, the machine rule f
 plugin publishes the choices as `SessionSettings` and the harness writes them into each conversation's Durable agent
 (`configure`, applied from the next request). A model is written only once the providers offer it. A submit configures
 nothing; it waits until the current choices are applied. The agents read and edit their own session with
-`pi__sessions__session__read` and `__edit` (`session-tools.ts`): the fields Session defaults have plus `name` and a
+`pi__sessions__session__config` and `__edit` (`session-tools.ts`): the fields Session defaults have plus `name` and a
 `thinking` level alone; the main agent's `model` and `location` set the session's default and the main conversation's
 own in one write (the store's rule: a model or a move of A's `main` is the session's default too), as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
 and a machine by id or name, applying from the next tool call or request), each field through the method that owns it (`setModel`,
@@ -224,7 +224,9 @@ An anchor saved while an answer streamed resolves to the committed row when the 
 
 #### The search index
 
-`pi.search` indexes committed user and assistant text while a worker is open; it does not start workers. The worker
+`pi.search` indexes committed user and assistant text while a worker is open; it does not start workers. A worker
+searches its own session's conversations through `SearchHistory` (`/v1/search`), which the context tools' `search`
+(`pi.context`) answers from. The worker
 (`plugins/search/worker.ts`, `catchUp`) reads each Durable page once per scan attempt and sends smaller batches.
 An oversized message goes alone, intact. An interrupted scan discards the in-memory page and resumes from SQLite's
 last acknowledged bookmark. A failed conversation does not block the others. Each wake gets one delayed retry without
@@ -250,8 +252,9 @@ been permanently removed in the meantime, stop the server and remove the old ind
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
 references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
-`submit({ parts, whenBusy, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
-`steer`, at its next step, or `followUp`, once the run ended), `withdraw({ item })` (takes back a queued input, by its item id in
+`submit({ parts, whenBusy, to?, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
+`steer`, at its next step, or `followUp`, once the run ended; `to`, chat mode's `people` or the default `agent`:
+"Chat mode" below), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when the run already took it from the
 queue), `returned` (followed state: the caller's queued messages Stops withdrew, live, from the conversation's
 `ReturnsDoc`) and `take({ item })` (each taken back once), `abort()` (Stop), `compact({ instructions? })` (Configure:
@@ -265,7 +268,7 @@ waiting `compact` answers as for any aborted one), a blocking one, which its run
 fail the run, by stopping the conversation as Stop does (the run "Stopped", a hand-asked compaction with it); one no
 longer listed is left as it ended; an automatic one cancelled may start again at the run's next step, as in pi). One
 local object per conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its
-contract is at version 10: a page's holder
+contract is at version 11: a page's holder
 built against an older version gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
@@ -310,7 +313,7 @@ builds as the transcript does, from the same model (`ConversationModels`), with 
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press, while the feed loads, without Read
 or when it failed the view says that instead (`conversation-hold.ts`, the transcript's and the composer's hold too). What a turn's calls made for the reader
 is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, under
-a quiet heading in the cards' summary words ("Wrote 2 files", `activityWords` as a run's line; from four results on
+a quiet heading in the cards' summary words ("Showed 2 things", `activityWords` as a run's line; from four results on
 they start folded, the heading a button opening them, no card mounted while closed), a settled script's
 calls' results among them at the script's place (`resultPlacement`; a card reads what such a call acted on from its
 tool's `subject`, its arguments being the request), or in place right
@@ -468,12 +471,13 @@ carried page by page to the conversation's start.
   coding app's start screen; the composer takes every slot there too), files are held instead (`DraftUploads.hold`):
   pending chips with their name and size, nothing uploaded while the place or location may change; a send holding them
   gives the host's `send` its fourth argument, `files` (`FilesAtSend`), whose `upload(where, ctx)` the host calls once
-  it made the session: the composer renders the `attach` parts at that session (`files-at-send.tsx`), uploads the files
+  it made the session: the page renders the `attach` parts at that session (`files-at-send.tsx`, a page hold, so the
+  send goes on when the composer goes: the person may leave the start screen), uploads the files
   there (the first failure answers at once, a later attempt or the context's end cancels one) and answers the parts with
   them as mentions; any failure of the send puts the message back with the files held again (a failed one negative), and
   the failures' Retry sends again. A failed upload or held file the code before a plugin reload had says to attach it
-  again (no Retry: that code never had the file); a held-files send under way when the composer's code is replaced comes
-  back with those words, its upload aborted. The notices and the waiting line are read from the draft's data by the
+  again (no Retry: that code never had the file); a held-files send under way when the transcript plugin's code is replaced
+  comes back with those words, its upload aborted. The notices and the waiting line are read from the draft's data by the
   running code, against its own jobs. Upload chips are never stored (`draft.ts`: while a draft holds one, the draft as
   the composer holds it is page state beside the stored words), so a page load drops them.
 - `TranscriptColumn`: the conversation's column (`column.tsx`, `column.module.css`, Max's Transcript spec, "Column"),
@@ -574,6 +578,35 @@ app's Share sheet, which gives `Share` who is here: their rows first and marked)
 alone. Both come
 through `/v1/sessions`; the coding app draws them in `plugins/coding/session-here.tsx`, a chip in the session's dock
 above the composer.
+
+### Chat mode
+
+With more than one person in a session, people talk to each other in its transcript and Pi acts only when asked
+([ERNDL-952 Chat mode](https://linear.app/earendil/issue/ERNDL-952)). Whom a message goes to is the sender's own
+choice, not the session's: two people may be in different modes at once.
+
+- **The choice** (`transcript/chat-mode.tsx`): per person, session and device, a stored page slot. It is decided once,
+  the first time the person's composer shows the session's main conversation: on when someone else is here then
+  (`SessionPresence`, waiting until it counts the reader), off when they are alone. From then on only the person
+  switches it: Anna talking to Pi alone stays in direct mode when Ben joins, and Ben starts in chat mode. A subagent's
+  composer has none.
+- **The composer**: a switch right after Attach (pressed while on), Mod+Shift+Enter (`pi.transcript.chat-mode`) in the
+  field; while on, the field says "Message the people here… @Pi asks Pi". Send and Enter go as the mode says; Send
+  other (Mod+Enter, `pi.transcript.send-other`) and Send's menu ("Send to Pi", "Send to people") the other way. The
+  composer's `send(parts, how, ctx)` gets `how: SendHow`, `{ whenBusy, to }`.
+- **The send** (`AgentConversation.submit`'s `to`, `SendTo`; left out: `agent`): `people` writes a chat message, a
+  `ChatEntry` (`pi.sessions.chat`, data `ChatData`: the person, the said text, the mentions at their places as sent,
+  `sentAt`) as a display-only Durable write, so it shows at once, also while the agent works, and starts no run; a
+  retry of its request id writes nothing again. A chat message mentioning the session's own agent (the party type's
+  `{ kind: "agent", session }`, `@Pi`) goes to the agent instead.
+- **What the agent hears** (`sessions/chat.ts`): every person's input to the agent, in either mode, carries the chat it
+  hasn't heard yet, a `<chat>` block of a line per message by name (`digestText`), placed by the harness right after
+  the sender block (`OpenHarness.submit`'s `chat`, `ChatDigest`; the entry's `chat: { messages }`, read with
+  `inputChat`; `saidParts` drops it by position). What waits is kept in the conversation's `ChatDoc`, written in the
+  chat entry's own commit: at most 100 messages (`MAX_DIGEST_MESSAGES`), the ones dropped counted in the digest. A
+  digest is marked heard after its input was submitted: a failed send passes nothing on, two sends at once may both
+  carry it. The senders prompt section says how to read the block.
+- **The transcript** draws a chat message as its person's message (`saidOf`, a `user` row) with the note "Chat" below.
 
 ### Read marks
 

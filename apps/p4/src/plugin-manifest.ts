@@ -1,5 +1,5 @@
 // The reader of a plugin's manifest (`plugin.json`) and of the name its maker (`plugin.ts`) declares, the rules both
-// are judged by (plugins.md §1, "The manifest"): what the selection, the scaffold and `p4 plugin check` share. The
+// are judged by (plugins.md §1, "The manifest"): what the selection, the scaffold and `pi-roam plugin check` share. The
 // files' bytes come from the shared reader (`plugin-files.ts`), bounded there; this module judges their text.
 
 import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigin } from "@earendil-works/p4/v1";
@@ -382,6 +382,8 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"unarchive",
 	"undo",
 	"upload_file",
+	"view_agenda",
+	"view_column_2",
 	"visibility",
 	"visibility_off",
 	"warning",
@@ -397,7 +399,7 @@ function textField(max: number, description: string): Schema<string> {
 
 /**
  * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
- * `p4-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
+ * `pi-roam-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
  * can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins and left out
  * in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound the file's
  * bytes (`MANIFEST_BOUNDS.file`).

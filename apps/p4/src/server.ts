@@ -99,6 +99,7 @@ import {
 import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
+import { baseRoutes } from "./base-routes.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
 import { PiConfigFile } from "./config/pi-config.ts";
@@ -174,7 +175,7 @@ export type ServerOptions = {
 	readonly omitted?: ReadonlySet<PluginName>;
 	/**
 	 * What an apply compares of the bases (`base-code.ts`): a checkout's records, with `bootstrap` the server's start
-	 * script (`bin.ts` for `p4 server`, `SERVER_MODULE` for a server in a test's process); none in a release.
+	 * script (`bin.ts` for `pi-roam server`, `SERVER_MODULE` for a server in a test's process); none in a release.
 	 */
 	readonly bases: { readonly kind: "recorded"; readonly bootstrap: string } | { readonly kind: "installed" };
 	/**
@@ -311,10 +312,11 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// On Windows any local user may hold the pipe's name (`local-pipe.ts`): the person reads which name it is.
 		const pipe =
 			process.platform === "win32" ? `, or another process holds ${channelName(serverSocket(dataDir))}` : "";
-		throw new Error(`p4: another server runs on ${dataDir}${pipe}`);
+		throw new Error(`pi-roam: another server runs on ${dataDir}${pipe}`);
 	}
 	const { socket } = taken;
-	// What the start does now, for the status (`p4 start` prints each new one): value-free, a step that may take long.
+	// What the start does now, for the status (`pi-roam start` prints each new one): value-free, a step that may take
+	// long.
 	const startStep = (step: string): void => {
 		answering.status = { kind: "starting", step };
 	};
@@ -533,7 +535,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		nameOf = (path) => plugins.rows().byPath(path)?.manifest?.name;
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
 		const own = withCancel(withoutAbortSignal(context));
-		closers.push(() => own.cancel(new Error("p4: the server closed")));
+		closers.push(() => own.cancel(new Error("pi-roam: the server closed")));
 		// The page's base bundle is built at the first page request or apply, whichever comes first.
 		const web = webSurface<P4Principal>(
 			{
@@ -725,10 +727,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		];
 		startStep("building and reading the plugins");
 		// The server's set is built and its discovery judged before anything loads: every host-lifetime object reads the
-		// judged rows from its activation on. A first judgement that failed fails the start ("p4: the plugins could not be
-		// read: …").
-		// A first judgement or load that fails with the device policy's provisional copies linked marks them failed to
-		// load: the next start serves their earlier copies (design step 9).
+		// judged rows from its activation on. A first judgement that failed fails the start ("pi-roam: the plugins could
+		// not be read: …"). A first judgement or load that fails with the device policy's provisional copies linked marks
+		// them failed to load: the next start serves their earlier copies (design step 9).
 		const loaded = await (async () => {
 			await plugins.scripts("server", context);
 			startStep("loading the plugins");
@@ -793,7 +794,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const queueFileTurn = () =>
 			void changes.config(fileTurn, own.context).catch((error: unknown) => {
 				// The server's close ends a turn still queued: nothing to say then.
-				if (own.context.abortSignal?.aborted !== true) reportError("p4: pi.json's plugins", error, own.context);
+				if (own.context.abortSignal?.aborted !== true)
+					reportError("pi-roam: pi.json's plugins", error, own.context);
 			});
 		const piFile = await reader.attach(PiConfigFile)({ advance: queueFileTurn, end: () => {} }, own.context);
 		closers.push(() => piFile?.detach());
@@ -853,10 +855,10 @@ const HTTP_CLOSE_MS = 3_000;
  */
 async function homeFolder(path: string): Promise<FolderPath> {
 	const real = await realpath(path);
-	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
+	if (!(await stat(real)).isDirectory()) throw new Error(`pi-roam: the home ${path} is no folder`);
 	// This device's own realpath: the machine's spelling, minted as every placed folder is.
 	const home = mintedFolder(real);
-	if (!home.ok) throw new Error(`p4: the home ${path} can't be a folder of a location: ${home.why}`);
+	if (!home.ok) throw new Error(`pi-roam: the home ${path} can't be a folder of a location: ${home.why}`);
 	return home.value;
 }
 
@@ -907,7 +909,7 @@ export type UsedRunner = {
 	now(context: Context): Promise<WorkerRunner | undefined>;
 	/**
 	 * The composed runner now, else the last one composed: a runner withdrawn by a reload of its plugin still stops its
-	 * workers, and the status names them (`p4 stop` kills them when the server does not stop).
+	 * workers, and the status names them (`pi-roam stop` kills them when the server does not stop).
 	 */
 	last(context: Context): Promise<WorkerRunner | undefined>;
 	/** The composed runner now, or once a runner is contributed; `context`'s abort rejects. */
@@ -983,7 +985,7 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
 			failed.push(error);
 		}
 	}
-	if (failed.length > 0) throw new AggregateError(failed, "p4: the server's close failed");
+	if (failed.length > 0) throw new AggregateError(failed, "pi-roam: the server's close failed");
 }
 
 /**
@@ -1017,7 +1019,7 @@ async function answer(request: unknown, answering: Answering, context: Context):
 		readonly name?: unknown;
 		readonly args?: JsonValue;
 	};
-	// Asked at each status: `p4 stop` kills the workers by the pids it gets right before.
+	// Asked at each status: `pi-roam stop` kills the workers by the pids it gets right before.
 	const status = async (): Promise<ServerStatus> => {
 		const own = { pid: process.pid, workers: (await answering.runner?.last(context))?.pids() ?? [] };
 		return answering.status.kind === "starting"
@@ -1043,12 +1045,13 @@ async function answer(request: unknown, answering: Answering, context: Context):
 export const SERVER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4/v1/server": v1server };
 
 /**
- * Whether a page's token still signs it in (asked before it reconnects): a route that needs a principal, so a refused
- * token gets Chord's 401, and the page forgets it and loads again. A core facet of the listening server.
+ * Whether a page's token still signs it in (asked before it reconnects; the desktop apps and pages loaded before the
+ * upgrade ask under the old prefix, `baseRoutes`): a route that needs a principal, so a refused token gets Chord's 401,
+ * and the page forgets it and loads again. A core facet of the listening server.
  */
 export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, self) =>
 	self.contribute(Http, {
-		routes: { [`GET ${SIGNED_IN_PATH}`]: { handler: async () => ({ kind: "json", value: null }) } },
+		routes: baseRoutes({ [`GET ${SIGNED_IN_PATH}`]: { handler: async () => ({ kind: "json", value: null }) } }),
 	}),
 );
 
@@ -1149,7 +1152,7 @@ function isolated<T>(plugin: PluginPath, run: () => T): T | undefined {
 	try {
 		return run();
 	} catch (error) {
-		reportError(`p4: ${plugin}'s link hook`, error, BACKGROUND_CONTEXT);
+		reportError(`pi-roam: ${plugin}'s link hook`, error, BACKGROUND_CONTEXT);
 		return undefined;
 	}
 }
@@ -1286,12 +1289,12 @@ export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 }
 
 /**
- * The base's page facet: the page's stable files (`pageAssets`) as public routes, and the CSP sources the installable
- * app needs on the page (`INSTALLABLE_CSP`).
+ * The base's page facet: the page's stable files (`pageAssets`) as public routes (those under the invite address under
+ * the old prefix too, `baseRoutes`), and the CSP sources the installable app needs on the page (`INSTALLABLE_CSP`).
  */
 function pageFacet(assets: ReadonlyMap<string, PageAsset>): Facet<P4Principal> {
 	return defineFacet<P4Principal>((_host, self) =>
-		self.contribute(Http, { routes: assetRoutes(assets), csp: INSTALLABLE_CSP }),
+		self.contribute(Http, { routes: baseRoutes(assetRoutes(assets)), csp: INSTALLABLE_CSP }),
 	);
 }
 

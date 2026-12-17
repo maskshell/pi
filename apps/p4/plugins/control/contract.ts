@@ -50,6 +50,7 @@ import {
 	UpdateCheck,
 	union,
 } from "@earendil-works/p4/v1";
+import { toolSwitches } from "@earendil-works/p4/v1/harness";
 import { controlPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -109,7 +110,7 @@ export const PluginEntry = obj({
 	switch: union([nul(), PluginSwitch]),
 });
 
-/** A plugin's state's kind (see `PluginEntryState`): what a switch's answer and `p4 plugin list` say of it. */
+/** A plugin's state's kind (see `PluginEntryState`): what a switch's answer and `pi-roam plugin list` say of it. */
 export const PluginEntryStateKind = oneOf(
 	"refused",
 	"refused_running",
@@ -422,7 +423,7 @@ const ControlPluginsV4 = controlPlugin.remote("plugins", {
 		supervised: bool(),
 	},
 	methods: {
-		/** Builds the changed plugins and rolls them out, as `p4 apply` does: the record's number. */
+		/** Builds the changed plugins and rolls them out, as `pi-roam apply` does: the record's number. */
 		apply: method(obj({}), obj({ seq: int() })),
 		restart: method(obj({}), obj({})),
 		/** Loads the next window of `plugins`. */
@@ -499,3 +500,25 @@ export function outcomeUnsettled(
 ): outcome is Extract<SourceOutcome, { kind: "refused" | "failed" | "pending" }> {
 	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
 }
+
+/** The plugin tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const PLUGIN_SWITCHES = [
+	"apply",
+	"restart",
+	"config",
+	"list",
+	"switch",
+	"sources",
+	"check_updates",
+	"install",
+	"remove",
+	"update",
+	"retry",
+	"new",
+] as const;
+
+/**
+ * The plugin tools (`pi.control.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents
+ * those switched on (`toolSwitches`). Each call still needs Work on This device.
+ */
+export const PluginToolsKind = controlPlugin.thing("tools", toolSwitches(PLUGIN_SWITCHES, "Plugin tools"));
