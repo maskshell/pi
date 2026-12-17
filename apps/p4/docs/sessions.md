@@ -7,8 +7,8 @@ server and worker side.
 
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
-| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here); `session-ping.ts` (`createSessionPing`: at most one pi.dev `/api/session-start` per UTC day per server process, on session creation and worker reports; never with `PI_OFFLINE`) | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary` and
@@ -23,8 +23,6 @@ server (`setMain`), followed by the worker in `SessionSettings.main`, read by pa
 to ask "is it main"; a "main only" check is the calling conversation's record (`topLevel`, `/v1/worker/harness`).
 
 ### The session workspace
-
-**Pi.dev activity.** A session's creation (`AgentStore.insert`) and every applied worker report (`AgentStore.report`) call `createSessionPing` (`session-ping.ts`), which sends `POST /api/session-start` to the model catalog origin with the Pi Roam `User-Agent` at most once per UTC day per server process. It is best-effort (a four-second timeout, failures ignored) and sends nothing with `PI_OFFLINE` or when the server has no catalog origin.
 
 `pi.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
@@ -115,7 +113,14 @@ nothing; it waits until the current choices are applied. The agents read and edi
 own in one write (the store's rule: a model or a move of A's `main` is the session's default too), as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
 and a machine by id or name, applying from the next tool call or request), each field through the method that owns it (`setModel`,
 `moveLocation`, `setName`, `setOpensWith`, `setPrivate`) with every tick checked first. A model choice is one value: of
-two changes at once the last wins; `model` takes what a model mention (`pi.providers.model`) carries.
+two changes at once the last wins; `model` takes what a model mention (`pi.providers.model`) carries. With `session` (a
+session's workspace id) the main agent edits another session as a person would: its `Workspace` and its agent thing
+held for the call as the agents (`inEffectAt`: the agent thing living there), `model` and `location` written for its
+main conversation (so its default too) with Configure on its agent thing (Editor), a machine named among that session's
+and the machine rule checked by A for the agents and that session's agents, `name`, `opensWith` and `shared` with
+Rename and Share at that session; a level alone keeps that session's model. A subagent is refused `session`. `read`'s
+`session` answers another session's settings the same way (Read there, Viewer): its model and location its main
+conversation's, else its default.
 
 ### Subagents on A
 
@@ -128,15 +133,12 @@ and `forked`, written with it; `archived`, written by `archiveAgent` alone): A's
 registry, and the worker follows the archived ones' keys through `OwnAgent.archived`. A report updates a listed conversation's observed columns, never `archived`, and never removes the
 main conversation's row or a registered subagent's (a whole report built before a registration or a move of main
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
-tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the summary chip and its list (`SubagentsBar`) and a
-subagent's breadcrumb (`SubagentTitle`), which a host of the session's conversations places (the session's own view, the
-coding app's frame), read from A's lists as the page holds them
-(`useSessionAgent(session, ["subagents", "archivedSubagents", "main"])`: the summary stays while every subagent is
-archived), a subagent's breadcrumb and composer from its own
-`ConversationChoice` (its name, model choice and whether it is archived, by key). The host binds its session view to a subagent's conversation
-(`~c/<conversation>`: in the coding app its header, its own area and its composer; header items and side entries get
-the `conversation`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`; `"beside"`, a subagent's tab where the host has an area: the subagents plugin's `SubagentPane`);
-`SessionLocation` takes the subagent's `conversation`.
+tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the summary chip and its list (`SubagentsBar`,
+read from A's list as the page holds it, `useSessionAgent(session, ["subagents"])`: nothing once every subagent is
+archived) and a subagent's tab (`SubagentPane`, its name and composer from its own `ConversationChoice`: its name,
+model choice and whether it is archived, by key), the one way a subagent is viewed. The coding app's frame places them
+and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`: a subagent's tab); the session's
+own view gives none, so it opens no subagent. `SessionLocation` takes the subagent's `conversation`.
 
 A Stop (`stop.ts`, `stopConversation`) is a commit counting it in the conversation's `pi.sessions.stops`
 (`StopsDoc`), then Durable's abort, then a commit keeping the people's typed messages it withdrew (the abort answers
@@ -304,7 +306,8 @@ builds as the transcript does, from the same model (`ConversationModels`), with 
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press, while the feed loads, without Read
 or when it failed the view says that instead (`conversation-hold.ts`, the transcript's and the composer's hold too). What a turn's calls made for the reader
 is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, under
-a quiet heading in the cards' summary words ("Wrote 2 files", `activityWords` as a run's line), a settled script's
+a quiet heading in the cards' summary words ("Wrote 2 files", `activityWords` as a run's line; from four results on
+they start folded, the heading a button opening them, no card mounted while closed), a settled script's
 calls' results among them at the script's place (`resultPlacement`; a card reads what such a call acted on from its
 tool's `subject`, its arguments being the request), or in place right
 after its call (no heading), the run's line split around it, live while the call runs (the line before it goes on
@@ -445,10 +448,11 @@ carried page by page to the conversation's start.
   `Notice`s; the placing view memoizes it); `notice` an event with a × after it. It fills its place;
   `--transcript-composer-hang: 1` there hangs its field out by its text inset (Elanor's `--composer-hang`), so its text
   and the footer's line up with the content around it (`composer.module.css`). With the field focused on a device worked
-  by touch alone (the on-screen keyboard up) the footer hides, but for the parts' buttons in it, which are pressed while
+  by touch alone and the on-screen keyboard up (the viewport shorter by it, `keyboard.ts`: Android's Back puts the
+  keyboard down and leaves the focus in the field) the footer hides, but for the parts' buttons in it, which are pressed while
   writing. A press of a control inside the composer (a part's button, a notice's ×, Retry or action, a control in
   `header`) keeps the focus in the text, so the keyboard stays up and nothing moves under the tap (a notice's text still
-  selects with the mouse); the footer comes back at once when the field loses the focus. Files from the browser (pasted,
+  selects with the mouse); the footer comes back at once when the field loses the focus or the keyboard goes down. Files from the browser (pasted,
   dropped, picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into
   the session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at
   once (`uploads.ts`: how each goes is data in a page slot per draft beside the draft's, so an upload goes on while the
@@ -502,12 +506,16 @@ a session's move pick folders only. A move's dialog offers no folder where the d
 folder (`follow-folder.ts`). A press opens the command menu (the commands plugin's `useOpenCommandMenu`) on
 the location page, the one Change location… and Change default location… answer: the machine a chip in the menu's
 field (`useCommandMenuChip`; Backspace in the empty field takes it away and the page lists the machines), its home,
-Recent, Browse… and the other machines below an empty query; words search the machine's folders below its home
-(`Files.search` with `only: "folders"`), a path typed (`~/code/`, a full one) lists that folder's subfolders
-(`Files.complete`) under "Use <path>", and Tab on a folder (`onContinue`) types its path to go into it, as Browse…
-does for the current folder. A path typed or found is placed by the machine at the pick (`Files.folder`). It reads the
+Recent, Browse… and the other machines below an empty query; words search the machine's folders below the base
+folder (`Files.search` with `only: "folders"`), a path typed (`~/code/`, a full one, a relative one read in the base)
+lists that folder's subfolders (`Files.complete`) under "Use <path>", and Tab on a folder (`onContinue`) types its
+path to go into it, as Browse… does for the current folder. The base is the folder the location works in on the
+machine shown (a worktree, a folder picked at Global), or the preset's folder where it lies below that or is a scratch
+folder (below the machine's scratch root, `Files`' `home` read's `scratch`); a second chip after the machine's
+(Backspace takes it away first), the folders below it said by their path there (`apps/p4`); none at the home, or once
+taken away: the home. A search of a whole home is cut by its bounds and misses a repository's subfolders. A path typed or found is placed by the machine at the pick (`Files.folder`). It reads the
 machines through `useMachines` (`Machines`, the rows' `status`: an offline one shown, not picked), the home through a
-held `Files { workspace, machine }` (its `home()`, asked once per reference and shared by every caller on the page),
+held `Files { workspace, machine }` (its `home()` with the scratch root, asked once per reference and shared by every caller on the page),
 Recent through `RecentFolders { machine }` (held only while the page shows). `SessionLocation` reads the session's
 location as the composer's hold of A gives it and draws it in the same words.
 

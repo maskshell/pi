@@ -174,8 +174,10 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view
-  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
-  Back from a view landing on Chat (target §20, "The session's area"). The area hands the grid its whole stored tree
+  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of tabs,
+  Back from a view landing on Chat (target §20, "The session's area"). Chat stays pinned as the open views scroll;
+  "+" and Layers offer the same choices as on desktop, each in its own bottom sheet, only while it has something
+  to offer. The area hands the grid its whole stored tree
   (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
   (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden,
   while another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order
@@ -328,7 +330,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
 
   The model gives the view the sections in order, all the rows of a level (`level(held)`), its things (`things(...)`)
   and the rows' looks. `linkOf` gives the link to the row's target by id (`useLinks().href`). Dragging the link
-  carries the mention `mentionOf` returns. The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
+  carries the mention `mentionOf` returns, and as its text the full address `addressOf` makes of the link (at the
+  Pi's public origin once the page knows it, `usePublicHref`; the page's own meanwhile). The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
   `opensIn(row, facts)` names the app a place opens in. The model also supplies `settingsOf` and `model.menus`.
 
   For a menu, `levelsOf(row)` names the levels it holds while open. Those levels give the calls each tick grants.
@@ -369,11 +372,33 @@ matching text in bold. Older messages may be missing.
 
 A message result follows an ordinary link to the current session path by ID. The Coding app piece
 `~c/<conversation>/~entry/<entry>` names the exact message in that conversation, even if the session's main
-conversation changes or the session itself is Coding's app root. The transcript keeps the reader's place when that
-conversation stays on screen.
+conversation changes or the session itself is Coding's app root: a message of the main conversation is revealed in the
+transcript, which keeps the reader's place while it stays on screen; one of another conversation (a subagent's) opens
+that conversation's tab in place of the address.
 On a phone a new destination takes the drawer's history entry, so Back returns in one step.
 Choosing the same result again jumps back to that message in the current history step and closes the drawer if open.
 The transcript opens with ordinary Read admission and says when a message cannot be reached.
+
+### Opening the conversation from the Inbox
+
+A request with a committed card and transcript Read offers **Open conversation**. It follows the exact
+entry in the conversation that asked and highlights the card. For a subagent, this opens its tab. From a desktop
+Inbox sheet, Back returns to the screen under the sheet. From the phone's Inbox route, Back returns to the selected
+request, then to the list. On a Question card, an eligible recipient can type a reply or select a choice and
+press **Submit**. **Decline** closes the question for everyone without
+sending an answer. A recipient without transcript Read can still answer in the Inbox.
+
+The [request form](target-api.md#13-requests-and-the-inbox) registered by the type's plugin appears in both
+places. The card and sheet use the type's `waiting` text for the open status chip, falling back to the
+translated default when the text is missing or blank. A card can open the full sheet for a decision that
+needs more information. **Give role…** opens the workspace and role choices. **Make…** opens the chosen
+kind's Make form. Its request title uses the kind's display name or the interface owner's heading. If neither
+is available, the title is **Make a thing**. Opening either sheet leaves the request pending. Requests raised
+by an agent from a tool place a card in the asking conversation, including types declared by plugins.
+
+While a sheet rechecks access, it hides the form and keeps your edits. If you still have access, you can
+continue where you left off. Closing the sheet discards those edits. In particular, reopening **Give role…**
+starts with the requested workspace and role, even if you previously picked a broader grant.
 
 ### The rail's extension points
 

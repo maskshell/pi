@@ -18,6 +18,7 @@ import {
 import { type CSSProperties, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./board.module.css";
 import { BoardCamera, type Camera, fitted, ZOOM_MAX, ZOOM_MIN, zoomedAt } from "./camera.ts";
+import { boardPointOf } from "./caret.ts";
 import {
 	FitCommand,
 	RedoCommand,
@@ -47,6 +48,7 @@ import { ItemSvg, STROKE_WIDTH } from "./items-svg.tsx";
 import { type Other, useLive } from "./live.ts";
 import { messages } from "./messages.ts";
 import { SendToAgent } from "./send.tsx";
+import { SharedTextEditor } from "./shared-text.tsx";
 import { type Editing, TextEditor, type Written } from "./text-editor.tsx";
 import { Bar } from "./toolbar.tsx";
 import {
@@ -112,6 +114,8 @@ function Board(props: {
 	const [stacks, setStacks] = usePageSlot(BoardUndo, board);
 	const [tool, setTool] = useState<Tool>("pen");
 	const [asking, setAsking] = useState(false);
+	// The text item whose shared editor is open (its id): its row follows the board, so the editor moves with it.
+	const [sharing, setSharing] = useState<ItemId | undefined>(undefined);
 	// Whose view this one follows (their key): the camera shows what theirs does, until this person moves it.
 	const [following, setFollowing] = useState<string | undefined>(undefined);
 	// Where the pointer is on the board (`null`: off it), for the view's look.
@@ -178,18 +182,12 @@ function Board(props: {
 	const onText = useCallback(
 		(at: BoardPoint, item: Item | undefined) => {
 			if (draw === undefined) return;
-			setEditing(
-				item === undefined || item.body.kind !== "text"
-					? { at, size: TEXT_SIZE, text: "", width: undefined, item: undefined, color: style.color }
-					: {
-							at: [item.x, item.y],
-							size: item.body.size,
-							text: item.body.text,
-							width: item.w,
-							item,
-							color: item.style.color,
-						},
-			);
+			// An existing text opens its shared editor (everyone's typing merged live); a new one is written alone first.
+			if (item !== undefined && item.body.kind === "text") {
+				setSharing(item.id);
+				return;
+			}
+			setEditing({ at, size: TEXT_SIZE, text: "", width: undefined, item: undefined, color: style.color });
 		},
 		[draw, style.color],
 	);
@@ -223,6 +221,20 @@ function Board(props: {
 			after: [{ item: item.id, text: written.text, h: written.h }],
 		});
 	};
+	// The shared editor's item as the board has it now; gone (erased by someone), the editor closes.
+	const sharedItem = sharing === undefined ? undefined : items.find(({ id }) => id === sharing);
+	const closeSharing = useCallback(() => setSharing(undefined), []);
+	// The caret of the text being written, as the person's cursor: the others see it at the character typed at.
+	const onCaret = useCallback(
+		(at: { readonly x: number; readonly y: number }) => {
+			const paper = element.current?.getBoundingClientRect();
+			if (paper === undefined) return;
+			const point = boardPointOf(at, paper, latestCamera.current);
+			pointer.current = point;
+			live.pointAt(point);
+		},
+		[live.pointAt],
+	);
 	const panning = useSpaceHeld();
 	const { state, handlers, onWheel } = useGestures({
 		tool,
@@ -234,7 +246,7 @@ function Board(props: {
 		panning,
 		onDone: apply,
 		onText,
-		writing: editing !== undefined,
+		writing: editing !== undefined || sharing !== undefined,
 		onPoint: (at) => {
 			pointer.current = at;
 			live.pointAt(at);
@@ -299,8 +311,8 @@ function Board(props: {
 	useCommand(ZoomInCommand, () => zoomBy(1.25));
 	useCommand(ZoomOutCommand, () => zoomBy(1 / 1.25));
 	useCommand(ZoomResetCommand, () => zoomBy(1 / camera.zoom));
-	// A text being written shows in its field alone.
-	const editedId = editing?.item?.id;
+	// A text being written shows in its field alone (a shared one in its editor).
+	const editedId = editing?.item?.id ?? sharing;
 	const shown = useMemo(
 		() => (editedId === undefined ? items : items.filter(({ id }) => id !== editedId)),
 		[items, editedId],
@@ -346,8 +358,9 @@ function Board(props: {
 					role="img"
 					{...handlers}
 					onPointerDown={(event) => {
-						// A press of the person's own takes the camera back.
+						// A press of the person's own takes the camera back, and closes a shared text's editor.
 						setFollowing(undefined);
+						setSharing(undefined);
 						handlers.onPointerDown(event);
 					}}
 				>
@@ -367,8 +380,25 @@ function Board(props: {
 				{live.others.map((other) =>
 					other.cursor === undefined ? null : <Cursor camera={camera} key={other.key} other={other} />,
 				)}
+				{sharedItem === undefined ? null : (
+					<SharedTextEditor
+						board={board}
+						camera={camera}
+						item={sharedItem}
+						onCaret={onCaret}
+						onClose={closeSharing}
+						workspace={props.workspace}
+						writable={draw !== undefined}
+					/>
+				)}
 				{editing === undefined ? null : (
-					<TextEditor camera={camera} color={editing.color} editing={editing} onDone={onWritten} />
+					<TextEditor
+						camera={camera}
+						color={editing.color}
+						editing={editing}
+						onCaret={onCaret}
+						onDone={onWritten}
+					/>
 				)}
 				{rows.length === 0 && adding.length === 0 ? (
 					<p className={styles.note}>{draw === undefined ? t("viewOnly") : t("empty")}</p>

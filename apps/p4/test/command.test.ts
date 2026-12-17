@@ -14,7 +14,20 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { access, chmod, cp, mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+	access,
+	chmod,
+	cp,
+	mkdir,
+	readdir,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -47,6 +60,7 @@ import {
 	PROBE,
 	piDirsIn,
 	pisDirsIn,
+	REQUIRED_BUILT_INS,
 	startOf,
 	temporaryHome,
 	written,
@@ -608,6 +622,29 @@ export default defineFacet((host) => {
 		assert.deepEqual(after, { kind: "answered", answer: { kind: "answer", value: "family" } });
 	});
 
+	it("starts with a plugin of its own that fails, saying it fails by its manifest's name with the log, in status too, and no more once fixed and applied", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const own = join(piDirsIn(home).config, "plugins");
+		// Its folder's name unlike its manifest's: the line names the manifest's.
+		await written(join(own, "broken-folder", "plugin.json"), manifestOf("p4-test-broken"));
+		const facet = join(own, "broken-folder", "server.ts");
+		await written(facet, 'throw new Error("broken at evaluation");\nexport default {};\n');
+		const line = `failing: p4-test-broken (the Plugins page, or ${serverLog(piDirsIn(home).state)})`;
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		assert.ok(started.out.includes(line), started.out);
+		const status = await p4("status");
+		assert.match(status.out, /^\s+failing\s+p4-test-broken \(the Plugins page, or /m, status.out);
+		await written(
+			facet,
+			'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
+		);
+		const applied = await p4("apply");
+		assert.equal(applied.code, 0, applied.out);
+		const fixed = await p4("status");
+		assert.ok(!fixed.out.includes("failing"), fixed.out);
+	});
+
 	// Astra, review of the config paths: under umask 000 the server made the shared plugin root 0777, and every other
 	// Pi's start then refused it.
 	it("makes a missing plugin root private under the user's own folder, whatever the umask", async (t) => {
@@ -744,7 +781,10 @@ export default defineFacet((host) => {
 			await mkdir(root, { recursive: true });
 			const refused = await p4("plugin", "new", join(root, "inside"), "--name", "ana.inside", "--description", "D.");
 			assert.equal(refused.code, 1, refused.out);
-			assert.match(refused.out, /is in the plugin root .*: new makes a plugin as a source in a folder of its own/);
+			assert.match(
+				refused.out,
+				/is in or holds the plugin root .*: new makes a plugin as a source in a folder of its own/,
+			);
 			assert.deepEqual(await readdir(root), []);
 		}
 		const started = await p4("--port", "0");
@@ -1163,6 +1203,67 @@ export default defineFacet((host) => {
 		await chmod(file, 0o600);
 	});
 
+	it("says a required plugin that failed to start, by its name and not what it threw, from the start and in status", async (t) => {
+		const copy = await copyApp();
+		t.after(() => copy.remove());
+		const home = await temporaryHome("p4-home-");
+		t.after(() => rm(home, { recursive: true, force: true }));
+		const env = envWithHome(home);
+		// The plugins Pi can't run without alone, the chrome's server facet throwing.
+		await writeFile(
+			join(copy.app, "plugins", "package.json"),
+			JSON.stringify({ type: "module", chord: { plugins: [...REQUIRED_BUILT_INS] } }),
+		);
+		await writeFile(
+			join(copy.app, "plugins", "chrome", "server.ts"),
+			'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("chrome broken"); });\n',
+		);
+		const copied = async (...args: string[]): Promise<Ran> => {
+			try {
+				const { stdout } = await run(process.execPath, [...copy.command, ...args], { env, timeout: 60_000 });
+				return { code: 0, out: stdout };
+			} catch (error) {
+				const failed = error as { readonly code?: number; readonly stdout?: string; readonly stderr?: string };
+				return { code: failed.code ?? 1, out: `${failed.stdout ?? ""}${failed.stderr ?? ""}` };
+			}
+		};
+		const line = "pi.chrome failed to start, and Pi can't run without it";
+		const started = await copied("start", "--port", "0");
+		assert.equal(started.code, 1, started.out);
+		assert.ok(started.out.includes(line), started.out);
+		assert.ok(!started.out.includes("chrome broken"), "what it threw is the log's alone");
+		const kept = await lastStartFailure(piDirsIn(home).state);
+		assert.deepEqual(kept?.failure, { code: "plugins", problems: [{ text: line }] });
+		const status = await copied("status");
+		assert.ok(status.out.includes(line), status.out);
+	});
+
+	it("says a missing built-in plugins folder as a plugins refusal naming it, in start.json too", async (t) => {
+		const copy = await copyApp();
+		t.after(() => copy.remove());
+		const home = await temporaryHome("p4-home-");
+		t.after(() => rm(home, { recursive: true, force: true }));
+		const env = envWithHome(home);
+		const shipped = join(copy.app, "plugins");
+		await rename(shipped, join(copy.app, "plugins-away"));
+		const started = await run(process.execPath, [...copy.command, "start", "--port", "0"], {
+			env,
+			timeout: 60_000,
+		}).then(
+			() => undefined,
+			(error: { readonly code?: number; readonly stdout?: string; readonly stderr?: string }) => error,
+		);
+		assert.ok(started !== undefined && started.code === 1, "the start fails");
+		const kept = await lastStartFailure(piDirsIn(home).state);
+		assert.equal(kept?.failure.code, "plugins", JSON.stringify(kept));
+		assert.ok(
+			kept?.failure.problems.some(
+				({ text }) => text.includes(shipped) && text.includes("lists none of Pi's plugins"),
+			),
+			JSON.stringify(kept),
+		);
+	});
+
 	it("refuses to restart onto a checkout the server would not start on, and leaves the server running", async (t) => {
 		const copy = await copyApp();
 		// Its own directory, which the Pi's teardown removes once the Pi stopped.
@@ -1290,6 +1391,7 @@ export default defineFacet((host) => {
 						startedAt: 0,
 						applying: null,
 						failedStarts: [],
+						failing: [],
 					}
 				: { kind: "starting", pid: named.pid, workers: [], step };
 		});
@@ -1320,7 +1422,7 @@ export default defineFacet((host) => {
 		let running = false;
 		const status = () =>
 			running
-				? { kind: "running", pid: named.pid, workers: [], port: 1, version: "test", startedAt: 0 }
+				? { kind: "running", pid: named.pid, workers: [], port: 1, version: "test", startedAt: 0, failing: [] }
 				: { kind: "starting", pid: named.pid, workers: [] };
 		let taken: Awaited<ReturnType<typeof takeSocket>> | undefined;
 		taken = await takeSocket(serverSocket(dataDir), context, async (request) => {

@@ -21,7 +21,8 @@ import {
 } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { Server } from "../api/v1/index.ts";
-import { EpochMs, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
+import { described } from "../api/v1/shared/described.ts";
+import { EpochMs, KindName, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
 import { Source } from "./contract.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { RequestRuleData } from "./request-rules.ts";
@@ -37,6 +38,16 @@ export const RequestValue = unknown() as Schema<JsonValue>;
 /** The bounded reason a person or a server can write. */
 export const RequestWhy = str({ max: 4000 });
 
+/** The built-in Question's fields, also used by the ask tool. */
+export const QuestionFields = {
+	question: described(str({ min: 1, max: 4000 }), "The question the person sees."),
+	choices: opt(
+		described(arr(str({ min: 1, max: 400 }), { min: 2, max: 10 }), "The offered answers. Omit for a written reply."),
+	),
+};
+export const QuestionInput = obj(QuestionFields);
+export const QuestionAnswer = obj({ text: str({ min: 1, max: 4000 }) });
+
 /** The input a workspace holder may provide to raise a request. */
 export const RequestFields = {
 	type: str({ min: 1, max: 256 }),
@@ -50,11 +61,13 @@ export const RequestFields = {
 /** A trusted server raise names its workspace and source explicitly. */
 export const ServerRequestFields = { ...RequestFields, workspace: WorkspaceId, by: Source };
 
+const DurableIdText = str({ pattern: "^[1-9][0-9]{0,15}$" });
+
 /** A worker request's route back to its conversation and the operation it proposes to run. */
 export const RequestOrigin = obj({
-	conversation: str({ pattern: "^[1-9][0-9]{0,15}$" }),
+	conversation: DurableIdText,
 	toolCall: opt(str()),
-	task: opt(str({ pattern: "^[1-9][0-9]{0,15}$" })),
+	task: opt(DurableIdText),
 	operation: opt(obj({ name: str(), arguments: RequestValue })),
 });
 export type RequestOrigin = Static<typeof RequestOrigin>;
@@ -141,8 +154,11 @@ const RequestViewFields = {
 export const RequestView = obj(RequestViewFields);
 export type RequestView = Static<typeof RequestView>;
 
-/** A person's request. The store rechecks response and withdrawal authority in the committing transaction. */
-export const Request = thingsPlugin.remote("request", {
+/** An exact committed transcript location supplied by an inline card. */
+export const RequestReadAt = obj({ session: SessionId, conversation: str(), entry: str() });
+export type RequestReadAt = Static<typeof RequestReadAt>;
+
+export const RequestV1 = thingsPlugin.remote("request", {
 	version: 1,
 	params: { request: RequestId },
 	hostAddress: () => Server(),
@@ -156,8 +172,21 @@ export const Request = thingsPlugin.remote("request", {
 	ticks: { view: { gives: ["read"] }, respond: { gives: ["answer", "decline"] }, ask: { gives: ["withdraw"] } },
 });
 
+/** A person's request. The store rechecks response and withdrawal authority in the committing transaction. */
+export const Request = evolve(RequestV1, (e) => e.args("read", obj({ at: opt(RequestReadAt) })));
+
+/** The stored target of an internal Make request; registry changes cannot switch its category. */
+export const ThingRequestTarget = obj({ kind: KindName, category: oneOf("kind", "interface") });
+export type ThingRequestTarget = Static<typeof ThingRequestTarget>;
+
 /** The immutable fields needed to decide the members of a Request hold. */
-export const RequestHead = obj({ workspace: WorkspaceId, byKey: SourceKey, atLeast: Rung });
+export const RequestHead = obj({
+	workspace: WorkspaceId,
+	byKey: SourceKey,
+	atLeast: Rung,
+	make: opt(ThingRequestTarget),
+});
+export type RequestHead = Static<typeof RequestHead>;
 
 /** The store's view before checking transcript access. */
 export const StoredRequestView = obj({ ...RequestViewFields, askingSession: opt(SessionId) });
@@ -187,3 +216,104 @@ export const RequestInboxV1 = thingsPlugin.remote("request-inbox", {
 export const RequestInbox = evolve(RequestInboxV1, (e) =>
 	e.addMethod("actionablePage", obj(RequestPageFields), RequestInboxPage),
 );
+
+/** A worker's request status, with only the fields safe to quote in its transcript. */
+const SessionRequestStatus = oneOf("open", "resolved", "declined", "expired", "closed");
+const SessionRequestReceiptFields = { request: RequestId, status: SessionRequestStatus };
+export const SessionRequestReceipt = obj(SessionRequestReceiptFields);
+export type SessionRequestReceipt = Static<typeof SessionRequestReceipt>;
+export const SessionRequestRow = obj({
+	...SessionRequestReceiptFields,
+	type: str(),
+	raisedAt: EpochMs,
+	expiresAt: EpochMs,
+	closedAt: opt(EpochMs),
+});
+export type SessionRequestRow = Static<typeof SessionRequestRow>;
+
+const SessionRequestCursor = str({ max: 1024 });
+export const SessionRequestPageArgs = obj({
+	closed: bool(),
+	after: opt(SessionRequestCursor),
+	limit: RequestPageFields.limit,
+});
+export const SessionRequestPage = obj({ rows: arr(SessionRequestRow), next: opt(SessionRequestCursor) });
+
+/** Status of the requests raised by a session, held by that session's worker. */
+export const SessionRequests = thingsPlugin.remote("session-requests", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		page: method(SessionRequestPageArgs, SessionRequestPage),
+		read: method(obj({ request: RequestId }), SessionRequestRow),
+	},
+});
+
+const OriginToolCall = str({ min: 1, max: 400 });
+const OrdinaryOriginFields = { conversation: DurableIdText, toolCall: OriginToolCall };
+
+// Older workers can ask a Question at their own session and withdraw it.
+const SessionRequestWritesV1 = thingsPlugin.remote("session-request-writes", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		raise: method(
+			obj({
+				input: QuestionInput,
+				why: RequestWhy,
+				to: opt(arr(PersonId)),
+				origin: obj(OrdinaryOriginFields),
+				invocation: DurableIdText,
+			}),
+			SessionRequestReceipt,
+		),
+		withdraw: method(obj({ request: RequestId }), SessionRequestReceipt),
+	},
+});
+
+/** A typed raise from the trusted worker runtime, with the invocation identity supplied by its harness. */
+export const SessionRequestRaise = obj({
+	type: RequestFields.type,
+	input: RequestValue,
+	why: RequestWhy,
+	workspace: opt(WorkspaceId),
+	to: RequestFields.to,
+	origin: obj(OrdinaryOriginFields),
+	invocation: DurableIdText,
+});
+
+/** The session's worker can raise registered worker-enabled types and withdraw its own requests. */
+export const SessionRequestWrites = evolve(SessionRequestWritesV1, (e) => e.args("raise", SessionRequestRaise));
+
+const SessionDeliveryFields = { request: RequestId, ...OrdinaryOriginFields };
+const SettlementStatus = oneOf("resolved", "declined", "expired", "closed");
+
+/** The original Question delivery wire, also accepted from persisted v1 jobs. */
+export const QuestionDelivery = union([
+	obj({ ...SessionDeliveryFields, kind: lit("raised") }),
+	obj({
+		...SessionDeliveryFields,
+		kind: lit("settled"),
+		status: SettlementStatus,
+		answer: opt(QuestionAnswer),
+	}),
+]);
+
+/** The server's delivery to one conversation: Question's checked answer, other worker requests' card and status. */
+export const SessionRequestDelivery = union([
+	QuestionDelivery,
+	obj({ ...SessionDeliveryFields, kind: lit("card") }),
+	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
+]);
+export type SessionRequestDelivery = Static<typeof SessionRequestDelivery>;
+
+/** What committed in the destination conversation, or that the destination is gone. */
+export const SessionRequestDeliveryResult = union([
+	obj({ kind: lit("delivered"), entry: str(), ancestors: opt(arr(str())) }),
+	obj({ kind: lit("gone") }),
+]);
+export type SessionRequestDeliveryResult = Static<typeof SessionRequestDeliveryResult>;

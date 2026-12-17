@@ -396,8 +396,9 @@
 }
 
 /* The words a mark shows in place of: out of the layout and out of sight, still read by assistive technology (the row
- * says how long ago it was active). */
-.cell:has(> .status:not(:empty)) > .meta {
+ * says how long ago it was active). A sibling rule, not `.cell:has(> .status:not(:empty))`: WebKit doesn't match that
+ * again when the mark is drawn into a status already laid out (an idle row starting to work), so both showed. */
+.status:not(:empty) + .meta {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;
