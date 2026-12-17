@@ -28,10 +28,10 @@ import {
 	str,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { type Attempt, type AttemptId, CredentialSignIn, flowOf } from "@earendil-works/p4/v1/auth";
+import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
-import { builtInKindOf } from "@earendil-works/p4/v1/providers";
+import { builtInKindOf, COMPATIBLE_APIS, CompatibleKind } from "@earendil-works/p4/v1/providers";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { requestForm } from "@earendil-works/p4/v1/web";
@@ -50,6 +50,7 @@ import { codingRoute } from "../app-route.ts";
 const START = at([PI, P3, DEPLOY_FIX]);
 const LIST = pathTo([PI, P3, DEPLOY_FIX], "/-/~inbox?app=pi.coding.app");
 const ENTRY = "[data-coding-inbox-entry]";
+const ROW = `[data-coding-section="pi.coding.inbox"] ${ENTRY}`;
 const QUESTION = "Proceed?";
 const FIRST = requestId("first-request");
 const SECOND = requestId("second-request");
@@ -94,7 +95,7 @@ function question(request: RequestId, extra: Partial<RequestView> = {}): Request
 
 type PageOptions = Pick<
 	Parameters<typeof codingStandIns>[0],
-	"agents" | "conversations" | "facets" | "kinds" | "p3Makes" | "builtIns" | "serve"
+	"agents" | "conversations" | "facets" | "kinds" | "p3Makes" | "piMakes" | "builtIns" | "serve"
 >;
 
 function fixture(initial: RequestView[] = []) {
@@ -111,11 +112,13 @@ function fixture(initial: RequestView[] = []) {
 	const behavior: {
 		count: () => number | Promise<number>;
 		page: (after: RequestId | undefined, limit: number) => InboxPage | Promise<InboxPage>;
+		history: (after: RequestId | undefined, limit: number) => InboxPage | Promise<InboxPage>;
 		read: (request: RequestId) => RequestView | Promise<RequestView>;
 		answer: (request: RequestId, args: unknown) => RequestOutcome | null | Promise<RequestOutcome | null>;
 	} = {
 		count: () => rows.length,
 		page: (_after, limit) => ({ rows: rows.slice(0, limit) }),
+		history: () => ({ rows: [...views.values()].filter((row) => row.outcome !== null) }),
 		read: (request) => {
 			const view = views.get(request);
 			if (view === undefined) throw forbidden("test: not given");
@@ -133,7 +136,11 @@ function fixture(initial: RequestView[] = []) {
 						calls.record({ contract: RequestInbox.name, params: {}, method: "count", args });
 						return behavior.count();
 					},
-					page: async () => assert.fail("Coding reads the actionable page"),
+					page: async (args) => {
+						calls.record({ contract: RequestInbox.name, params: {}, method: "page", args });
+						assert.ok(args.closed);
+						return behavior.history(args.after, args.limit);
+					},
 					actionablePage: async (args) => {
 						calls.record({ contract: RequestInbox.name, params: {}, method: "actionablePage", args });
 						return behavior.page(args.after, args.limit);
@@ -256,7 +263,7 @@ it("reads only the selected request, hides removed permissions and retries a tra
 	page = await world.open();
 	const shown = page;
 	await page.user.click(await present(ENTRY));
-	await page.screen.findByRole("heading", { name: /^Atlas$/ });
+	assert.ok(within(await present(rowSelector(FIRST))).getByText("Atlas"));
 	assert.deepEqual(
 		page.frames.holds().filter(({ contract }) => contract === Request.name),
 		[],
@@ -274,7 +281,7 @@ it("reads only the selected request, hides removed permissions and retries a tra
 		holds.map(({ params }) => JSON.parse(params)),
 		[{ request: FIRST }],
 	);
-	assert.ok(page.screen.queryByText("Cached row") === null);
+	assert.ok(detail.queryByText("Cached row") === null);
 	assert.ok(page.screen.getByRole("button", { name: "Submit" }));
 	world.grant.set("view");
 	await page.screen.findByText("Unavailable to answer");
@@ -340,13 +347,29 @@ for (const choices of [false, true]) {
 		const outcome: RequestOutcome | null = choices
 			? { kind: "resolved", request: FIRST, at: epochNow(), result: null, answers: [] }
 			: null;
-		world.views.set(FIRST, { ...initial, canAnswer: outcome === null, youAnswered: true, outcome });
+		world.views.set(FIRST, {
+			...initial,
+			canAnswer: outcome === null,
+			youAnswered: true,
+			yourAnswer: { text },
+			outcome,
+		});
 		world.changed([]);
 		write.resolve(outcome);
 		await page.screen.findByText("You already answered");
 		await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
 		await page.screen.findByText("No requests are waiting for you.");
 		await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
+		if (choices) {
+			await page.user.click(await page.screen.findByRole("tab", { name: "History" }));
+			await page.screen.findByText("You answered");
+			const row = await present(rowSelector(FIRST));
+			assert.ok(!row.textContent?.includes(text.trim()));
+			await page.user.click(row);
+			const detail = within(await present("[data-coding-inbox-detail]"));
+			assert.equal((await detail.findByText(text.trim())).textContent, text);
+			assert.ok(detail.queryByRole("button", { name: "Submit" }) === null);
+		} else assert.ok(page.screen.queryByRole("tab", { name: "History" }) === null);
 		assert.deepEqual(shown.errors, []);
 	});
 }
@@ -383,8 +406,79 @@ it("drops old count and cursor replies after a revision and keeps unsupported ty
 	assert.ok(page.screen.queryByRole("button", { name: "Load more" }) === null);
 	await page.user.click(await present(rowSelector(SECOND)));
 	await page.screen.findByText("You can't answer this type of request from the Inbox yet.");
-	assert.ok(page.screen.getByText("Generic summary"));
+	assert.ok(within(await present("[data-coding-inbox-detail]")).getByText("Generic summary"));
 	assert.ok(page.screen.queryByRole("button", { name: "Submit" }) === null);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("pages closed requests on demand, keeps the phone's place and discards stale attribution on a revision", async () => {
+	const at = epochPlus(epochNow(), -120_000);
+	const first = question(FIRST, {
+		canAnswer: false,
+		raisedAt: epochPlus(at, -60_000),
+		outcome: {
+			kind: "resolved",
+			request: FIRST,
+			at,
+			answers: [{ person: ids.person("anna"), name: "Anna", answer: { text: "Private answer" } }],
+			result: "Private result",
+		},
+	});
+	const second = question(SECOND, {
+		canAnswer: false,
+		youAnswered: true,
+		youDeclined: true,
+		outcome: { kind: "declined", request: SECOND, at },
+	});
+	const world = fixture();
+	world.views.set(SECOND, second);
+	const third = question(requestId("expired"), {
+		canAnswer: false,
+		outcome: { kind: "expired", request: requestId("expired"), at },
+	});
+	world.behavior.history = (after) => {
+		if (after === undefined) return { rows: [first], next: FIRST };
+		if (after === FIRST) return { rows: [second], next: SECOND };
+		return { rows: [third] };
+	};
+	const shown = await world.open(PHONE, LIST);
+	page = shown;
+	const reads = () =>
+		shown.log.calls
+			.filter(({ contract, method }) => contract === RequestInbox.name && method === "page")
+			.map(({ args }) => args);
+	await shown.screen.findByText("No requests are waiting for you.");
+	const history = await shown.screen.findByRole("tab", { name: "History" });
+	assert.deepEqual(reads(), [{ closed: true, limit: 1 }]);
+	await shown.user.click(history);
+	const row = await present(rowSelector(FIRST));
+	assert.ok(within(row).getByText("Answered by Anna"));
+	assert.equal(row.querySelector("time")?.dateTime, new Date(at).toISOString());
+	assert.ok(!row.textContent?.includes("Private"));
+	await shown.screen.findByText("You declined");
+	await shown.user.click(shown.screen.getByRole("button", { name: "Load more" }));
+	await shown.screen.findByText("Expired");
+	await shown.user.click(await shown.screen.findByText("You declined"));
+	await shown.screen.findByText("Declined");
+	assert.ok(shown.screen.queryByRole("button", { name: "Submit" }) === null);
+	shown.back();
+	await shown.screen.findByText("You declined");
+	assert.deepEqual(reads(), [
+		{ closed: true, limit: 1 },
+		{ closed: true, after: FIRST, limit: 24 },
+		{ closed: true, after: SECOND, limit: 25 },
+	]);
+	world.behavior.history = () => ({ rows: [{ ...first, outcome: { kind: "resolved", request: FIRST, at } }] });
+	world.changed([]);
+	await shown.screen.findByText("Resolved");
+	assert.ok(shown.screen.queryByText("Answered by Anna") === null);
+	assert.ok(shown.screen.queryByText("You declined") === null);
+	assert.equal(document.querySelector("[data-coding-inbox-count]")?.textContent, "0");
+	world.behavior.history = () => ({ rows: [] });
+	world.changed([]);
+	await shown.screen.findByText("No requests are waiting for you.");
+	assert.ok(shown.screen.queryByRole("tab", { name: "History" }) === null);
+	assert.ok(shown.screen.getByRole("tab", { name: /Waiting for me/, selected: true }) === document.activeElement);
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -392,30 +486,42 @@ it("updates the visible list and badge on raise, paging, settlement, expiry and 
 	const place = "Root › Studio › Personal";
 	const first = question(FIRST, { place });
 	const second = question(SECOND, { place });
+	const other = question(requestId("other-place"), {
+		place,
+		workspace: PI,
+		rule: { kind: "everyone" },
+		eligible: 4,
+		answered: 1,
+		declined: 1,
+	});
 	const world = fixture();
 	page = await world.open();
 	const shown = page;
 	const entry = await present(ENTRY);
 	await page.user.click(entry);
 	await page.screen.findByText("No requests are waiting for you.");
-	world.behavior.page = (after) => (after === undefined ? { rows: [first], next: FIRST } : { rows: [second] });
-	world.changed([first, second]);
+	world.behavior.page = (after) =>
+		after === undefined ? { rows: [first, other], next: other.request } : { rows: [second] };
+	world.changed([first, other, second]);
 	await page.user.click(await page.screen.findByRole("button", { name: "Load more" }));
 	await present(rowSelector(SECOND));
 	assert.deepEqual(
 		[...document.querySelectorAll<HTMLElement>("[data-coding-inbox-row]")].map((row) => row.dataset.codingInboxRow),
-		[FIRST, SECOND],
+		[FIRST, SECOND, other.request],
 	);
 	assert.equal(
 		page.screen.getAllByRole("heading", { name: /^Studio › Personal$/ }).length,
 		1,
-		"loading more continues the same place group",
+		"loading more joins requests by workspace even across intervening rows",
 	);
-	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 2 requests waiting"));
+	const separate = within(await present(rowSelector(other.request)));
+	assert.ok(separate.getByText("Studio › Personal"));
+	assert.ok(separate.getByText(/2 of 4 responded/));
+	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 3 requests waiting"));
 
 	await page.user.click(await present(rowSelector(FIRST)));
 	await page.screen.findByRole("button", { name: "Submit" });
-	assert.ok(page.screen.getByText("Studio › Personal"));
+	assert.ok(within(await present("[data-coding-inbox-detail]")).getByText("Studio › Personal"));
 	world.views.set(FIRST, { ...first, canAnswer: false, outcome: { request: FIRST, at: epochNow(), kind: "expired" } });
 	world.behavior.page = () => ({ rows: [second] });
 	world.changed([second]);
@@ -468,12 +574,13 @@ it("keeps a correctable draft through a reread and drops late detail replies aft
 	assert.equal(page.screen.getByRole<HTMLButtonElement>("button", { name: "Submit" }).disabled, true);
 	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
 	await page.user.click(await present(rowSelector(SECOND)));
-	await page.screen.findByText("Second question");
+	const detail = within(await present("[data-coding-inbox-detail]"));
+	await detail.findByText("Second question");
 	oldRead.resolve(question(FIRST, { input: { question: "Late confidential question" } }));
 	await new Promise<void>((done) => requestAnimationFrame(() => done()));
 	assert.equal(page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" }).value, "");
 	assert.ok(page.screen.queryByText("Late confidential question") === null);
-	assert.ok(page.screen.getByText("Second question"));
+	assert.ok(detail.getByText("Second question"));
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -577,37 +684,92 @@ it("rereads after a write races settlement and drops a successful write after di
 	assert.ok(page.screen.queryByRole("button", { name: "Submit" }) === null);
 	await page.user.click(page.screen.getByRole("button", { name: "Back to Inbox" }));
 	await page.user.click(await present(rowSelector(SECOND)));
-	await page.user.type(await page.screen.findByRole("textbox", { name: "Your answer" }), "Second reply");
+	const next = await page.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
+	await page.user.type(next, "Second reply");
+	assert.equal(next.value, "Second reply");
 	await page.user.click(page.screen.getByRole("button", { name: "Submit" }));
 	await page.screen.findByRole("button", { name: "Submitting…" });
 	await page.user.keyboard("{Escape}");
-	await waitFor(() => assert.ok(document.querySelector("[data-coding-inbox]") === null));
+	await waitFor(() => assert.ok(document.querySelector("[data-coding-inbox-detail]") === null));
 	world.changed([]);
 	late.resolve(null);
 	await waitFor(() =>
 		assert.equal(document.querySelector(ENTRY)?.getAttribute("aria-label"), "Inbox, 0 requests waiting"),
 	);
-	assert.ok(document.querySelector("[data-coding-inbox]") === null);
-	assert.equal(shown.history.url, START);
+	assert.ok(document.querySelector("[data-coding-inbox-detail]") === null);
+	assert.equal(shown.history.url, LIST);
 	assert.deepEqual(shown.errors, []);
 });
 
-it("keeps desktop detail in the sheet's one history entry and restores focus to the Inbox button", async () => {
-	const world = fixture([question(FIRST)]);
+it("shares the live count with the compact icon and opens the Inbox page with Space", async () => {
+	const world = fixture();
 	page = await world.open();
 	const shown = page;
-	const entry = await present(ENTRY);
+	const reads = () =>
+		shown.log.calls.filter(({ contract, method }) => contract === RequestInbox.name && method === "count").length;
+	const row = await present(ROW);
+	await waitFor(() => assert.equal(row.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
+	assert.ok(row.querySelector("[data-coding-inbox-badge]") === null);
+	const collapse = await present("[data-coding-rail-collapse]");
+	const before = reads();
+	await page.user.click(collapse);
+	const icon = await present(`[data-coding-rail-foot] ${ENTRY}`);
+	assert.equal(document.querySelectorAll(ENTRY).length, 1);
+	icon.focus();
+	await page.user.keyboard(" ");
+	await page.screen.findByText("No requests are waiting for you.");
+	assert.equal(shown.history.url, LIST);
+	assert.equal(icon.getAttribute("aria-current"), "page");
+	assert.ok(document.querySelector("[data-sheet-frame]") === null);
+	world.behavior.count = () => 100;
+	world.changed([]);
+	await waitFor(() => assert.equal(icon.getAttribute("aria-label"), "Inbox, 100 requests waiting"));
+	assert.equal(icon.querySelector("[data-coding-inbox-badge]")?.textContent, "99+");
+	assert.equal(reads(), before + 1, "one count read for the revision, none for collapsing");
+	await page.user.click(collapse);
+	const expanded = await present(ROW);
+	assert.equal(expanded.getAttribute("aria-current"), "page");
+	assert.equal(document.querySelectorAll(ENTRY).length, 1);
+	assert.equal(expanded.querySelector("[data-coding-inbox-badge]")?.textContent, "99+");
+	world.behavior.count = () => 0;
+	world.changed([]);
+	await waitFor(() => assert.equal(expanded.getAttribute("aria-label"), "Inbox, 0 requests waiting"));
+	assert.ok(expanded.querySelector("[data-coding-inbox-badge]") === null);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("opens the Inbox page without New and returns from desktop detail to the same focused row", async () => {
+	const world = fixture([question(FIRST)]);
+	page = await world.open(DESKTOP, START, { piMakes: [] });
+	const shown = page;
+	const entry = await present(ROW);
+	await present(`[data-coding-row="${P3}"]`);
+	assert.ok(document.querySelector("[data-coding-new]") === null);
 	const before = page.log.moves.length;
+	entry.focus();
+	await page.user.keyboard("{Enter}");
+	const row = await present(rowSelector(FIRST));
+	assert.equal(entry.getAttribute("aria-current"), "page");
+	assert.ok(document.querySelector("[data-coding-row][data-active]") === null);
+	assert.ok(document.querySelector("[data-coding-session], [data-sheet-frame]") === null);
+	assert.ok(document.activeElement === document.querySelector("[data-coding-inbox] h1"));
+	assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: LIST }]);
 	await page.user.click(entry);
-	await page.user.click(await present(rowSelector(FIRST)));
-	assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: START }]);
+	assert.equal(page.log.moves.length, before + 1, "the current page takes no extra history step");
+	await page.user.click(row);
+	await present('[data-sheet-frame="modal"] [data-coding-inbox-detail]');
+	assert.deepEqual(page.log.moves.slice(before + 1), [{ kind: "push", to: LIST }]);
 	page.back();
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-coding-inbox]") === null);
-		assert.ok(document.activeElement === entry);
+		assert.ok(document.querySelector("[data-sheet-frame]") === null);
+		assert.ok(document.activeElement === row);
 	});
+	assert.equal(page.history.url, LIST);
+	assert.equal(shown.log.calls.filter(({ method }) => method === "actionablePage").length, 1);
+	page.back();
+	await present("[data-coding-session]");
 	assert.equal(page.history.url, START);
-	assert.ok(document.querySelector("[data-coding-session]") !== null);
+	assert.ok(entry.getAttribute("aria-current") === null);
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -617,7 +779,7 @@ it("takes the drawer's entry and returns to the previous Coding screen from the 
 	const shown = page;
 	const before = page.log.moves.length;
 	await page.user.click(await present("[data-coding-rail-open]"));
-	await page.user.click(await present(`[data-coding-drawer] [data-coding-rail-foot] ${ENTRY}`));
+	await page.user.click(await present(`[data-coding-drawer] ${ROW}`));
 	await page.user.click(await present(rowSelector(FIRST)));
 	const detail = pathTo([PI, P3, DEPLOY_FIX], `/-/~inbox/${FIRST}?app=pi.coding.app`);
 	assert.deepEqual(page.log.moves.slice(before), [
@@ -696,7 +858,7 @@ it("offers the committed address only on a fresh projection, even while the draf
 async function openInline(
 	test: TestContext,
 	data: Partial<RequestView>,
-	options: PageOptions = {},
+	{ viewport = DESKTOP, ...options }: PageOptions & { viewport?: Viewport } = {},
 	initialEntry?: string,
 ) {
 	const conversations = await conversationStandIn(DEPLOY_FIX, context, ["read"]);
@@ -715,7 +877,7 @@ async function openInline(
 	const world = fixture([
 		initialEntry === undefined ? ready : { ...ready, conversation: { ...origin, entry: initialEntry } },
 	]);
-	const shown = await world.open(DESKTOP, START, {
+	const shown = await world.open(viewport, START, {
 		agents: agentsStandIn([DEPLOY_FIX]),
 		conversations: [conversations],
 		...options,
@@ -724,6 +886,35 @@ async function openInline(
 	const card = within(await present('[data-transcript-entry="pi.things.request"]'));
 	return { world, shown, card, ready };
 }
+
+/** The card keeps its waiting label while the full form repeats only its icon and title. */
+async function checkRequestSheet(title: string, frame: "modal" | "drawer") {
+	const sheet = within(await present(`[data-sheet-frame="${frame}"]`));
+	const heading = await sheet.findByRole("heading", { name: title });
+	const icon = heading.previousElementSibling;
+	assert.ok(icon?.matches('[aria-hidden="true"]') && icon.querySelector("svg"));
+	assert.ok(sheet.queryByText("Waiting for an answer") === null);
+	return sheet;
+}
+
+it("shows the MCP sign-in icon and its waiting text in the transcript", async (test) => {
+	const waiting = "Waiting for a person to sign in";
+	const { shown, card } = await openInline(
+		test,
+		{
+			type: "pi.mcp.sign-in",
+			workspace: DEPLOY_FIX,
+			input: { server: ids.thing("github"), workspace: DEPLOY_FIX },
+			waiting,
+			canAnswer: false,
+		},
+		{ builtIns: ["mcp"] },
+	);
+	await card.findByText(waiting);
+	const title = card.getByText("Sign in");
+	assert.ok(title.previousElementSibling?.querySelector("svg"));
+	assert.deepEqual(shown.errors, []);
+});
 
 it("uses one plugin form for the stored entry and the Inbox, and rejects stale or malformed form data", async (test) => {
 	const review = plugin("test.inbox-fixture").request("review", {
@@ -766,12 +957,15 @@ it("uses one plugin form for the stored entry and the Inbox, and rejects stale o
 		),
 	);
 	await shown.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null));
+	shown.back();
+	const reopened = within(await present('[data-transcript-entry="pi.things.request"]'));
 	world.changed([{ ...ready, input: { file: 4 }, description: "Changed input" }]);
-	await card.findByText("Changed input");
-	assert.ok(card.queryByRole("button") === null);
+	await reopened.findByText("Changed input");
+	assert.ok(reopened.queryByRole("button") === null);
 	world.changed([{ ...ready, canAnswer: false, outcome: { request: FIRST, kind: "resolved", at: epochNow() } }]);
-	await card.findByText("Answered");
-	assert.ok(card.queryByText("Waiting for review") === null);
+	await reopened.findByText("Answered");
+	assert.ok(reopened.queryByText("Waiting for review") === null);
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -846,10 +1040,11 @@ for (const surface of ["Inbox", "transcript"]) {
 			assert.ok(form.queryByRole("button", { name: "No" }) === null);
 			await shown.user.click(form.getByRole("button", { name: "Back to Inbox" }));
 			await shown.screen.findByText("No requests are waiting for you.");
-			await shown.user.keyboard("{Escape}");
+			shown.back();
 		}
-		await card.findByText("Answered");
-		assert.ok(card.queryByRole("button", { name: "No" }) === null);
+		const answered = within(await present('[data-transcript-entry="pi.things.request"]'));
+		await answered.findByText("Answered");
+		assert.ok(answered.queryByRole("button", { name: "No" }) === null);
 		assert.deepEqual(
 			shown.log.calls.filter(({ contract, method }) => contract === Request.name && method !== "read"),
 			[
@@ -875,6 +1070,8 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 	await card.findByText("Waiting for an answer");
 	await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
 	await shown.screen.findByText(/makes this session private/);
+	const sheet = await checkRequestSheet("Role", "modal");
+	assert.ok(card.getByText("Waiting for an answer"));
 	const where = await shown.screen.findByRole("button", { name: /Where.*p3/ });
 	assert.deepEqual(answerCalls(shown), []);
 	await shown.user.click(where);
@@ -902,13 +1099,14 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 			answers,
 		},
 	]);
-	await card.findByText(/Anna granted Viewer/);
+	await card.findByText(/Anna approved Viewer/);
+	await sheet.findByText("Settled");
 	assert.ok(card.getByText("Editor access for an agent"));
 	// An Admin of the asked workspace may lack Share at the granted workspace.
 	world.changed([{ ...ready, canAnswer: false, outcome: { request: FIRST, kind: "resolved", at } }]);
 	await waitFor(() => {
 		assert.ok(card.getByText("Answered"));
-		assert.ok(card.queryByText(/granted Viewer/) === null);
+		assert.ok(card.queryByText(/approved Viewer/) === null);
 	});
 	assert.deepEqual(shown.errors, []);
 });
@@ -953,20 +1151,26 @@ it("discards a broader grant when the Role sheet is dismissed", async (test) => 
 });
 
 it("uses the chosen kind's real Make form and submits through Request.answer only once ready", async (test) => {
-	const input = { kind: WidgetKind.name, category: "kind" } as const;
+	const prefill = { name: "Suggestion", input: { html: "<p>Draft</p>" } };
+	const input = { kind: WidgetKind.name, category: "kind", prefill } as const;
 	const { shown, card, world, ready } = await openInline(
 		test,
 		{ type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) },
-		{ builtIns: ["html-widgets"], p3Makes: [WidgetKind.name], kinds: [WidgetKind] },
+		{ viewport: PHONE, builtIns: ["html-widgets"], p3Makes: [WidgetKind.name], kinds: [WidgetKind] },
 	);
 	await card.findByRole("heading", { name: "Make Widget" });
 	await shown.user.click(await card.findByRole("button", { name: "Make…" }));
-	const field = await shown.screen.findByRole("textbox", { name: "HTML" });
-	assert.ok(within(await present("[data-sheet-frame]")).getByRole("heading", { name: "Make Widget" }));
+	const field = await shown.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "HTML" });
+	const name = shown.screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+	assert.equal(name.value, prefill.name);
+	assert.equal(field.value, prefill.input.html);
+	const sheet = await checkRequestSheet("Make", "drawer");
+	assert.ok(sheet.getByRole("heading", { name: "Make Widget" }));
 	const make = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Make" });
+	assert.ok(!make.disabled);
+	await shown.user.clear(field);
 	assert.ok(make.disabled);
 	await shown.user.type(field, "<p>Hi</p>");
-	const name = shown.screen.getByRole("textbox", { name: "Name" });
 	fireEvent.change(name, { target: { value: "x".repeat(NAME_MAX + 1) } });
 	assert.ok(make.disabled);
 	await shown.screen.findByText(/at most 200 characters/);
@@ -1089,20 +1293,10 @@ it("keeps the inline Make kind's own draft mounted through an unrelated Inbox re
 	assert.ok(shown.screen.queryByRole("button", { name: "Make" }) === null);
 });
 
-it("does not cancel a running provider sign-in on Inbox refresh or the loss of transcript Read alone", async () => {
-	const provider = builtInKindOf("anthropic")!;
-	const flow = flowOf(provider);
-	const input = { kind: provider.name, category: "kind" } as const;
-	const ready = question(FIRST, {
-		type: ThingRequestForm.name,
-		input,
-		description: ThingRequestForm.describeInput(input),
-		conversation: { session: DEPLOY_FIX, key: "1", entry: "12" },
-	});
-	const world = fixture([ready]);
-	// The sign-in's server assigns this opaque id; no credentials or provider requests are used.
-	const attemptId = "attempt-in-make" as AttemptId;
+function providerSignIn(flow: FlowName) {
 	const attempt = standInValue<Attempt | null>(null);
+	let starts = 0;
+	let current: Extract<Attempt, { status: "working" }> | undefined;
 	const label = plugin("test.inbox-fixture")
 		.messages({ en: { oauth: "Browser" } })
 		.message("oauth");
@@ -1114,9 +1308,10 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 					flows: constant([{ flow, methods: [{ method: "oauth", label }] }]),
 					attempt: attempt.watch(self),
 					start: async ({ method }) => {
-						attempt.set({
+						current = {
 							status: "working",
-							attempt: attemptId,
+							// These stand in for the opaque attempt ids Auth's server makes.
+							attempt: `attempt-in-make-${++starts}` as AttemptId,
 							flow,
 							method,
 							thing: null,
@@ -1124,19 +1319,108 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 							chose: null,
 							prompt: null,
 							notices: [{ type: "auth_url", url: "https://provider.example.test/sign-in" }],
-						});
-						return attemptId;
+						};
+						attempt.set(current);
+						return current.attempt;
 					},
 					answer: async () => assert.fail("the request test does not answer sign-in prompts"),
 					cancel: async (args) => {
 						calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
-						attempt.set(null);
+						if (current?.attempt === args.attempt) {
+							current = undefined;
+							attempt.set(null);
+						}
 						return null;
 					},
 				}),
 				{ admit: () => constant(allow({})) },
 			),
 	};
+	return {
+		signIn,
+		finish: () => {
+			assert.ok(current !== undefined);
+			const { prompt: _prompt, ...finished } = current;
+			attempt.set({ ...finished, status: "done" });
+			return finished.attempt;
+		},
+	};
+}
+
+for (const provider of [builtInKindOf("anthropic")!, CompatibleKind]) {
+	it(`requires a fresh ${provider.name} sign-in in a reopened or different Make request`, async () => {
+		const input = { kind: provider.name, category: "kind" } as const;
+		const request = { type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) };
+		const world = fixture([question(FIRST, request), question(SECOND, request)]);
+		const { signIn, finish } = providerSignIn(flowOf(provider));
+		const shown = await world.open(DESKTOP, START, {
+			builtIns: ["providers", "auth"],
+			p3Makes: [provider.name],
+			kinds: [provider],
+			serve: [signIn],
+		});
+		page = shown;
+		await shown.user.click(await present(ENTRY));
+		const baseUrl = "https://provider.example.test/v1";
+		const open = async (id: RequestId) => {
+			await shown.user.click(await present(rowSelector(id)));
+			await present(`[data-providers-sign-in="${flowOf(provider)}"]`);
+			const make = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Make" });
+			if (provider === CompatibleKind) {
+				await shown.user.type(await shown.screen.findByRole("textbox", { name: "Address" }), baseUrl);
+			}
+			assert.ok(make.disabled, "Make cannot silently use a previous sign-in");
+			return make;
+		};
+		const signInHere = async () => {
+			await shown.user.click(await shown.screen.findByRole("button", { name: "Sign in" }));
+			await shown.screen.findByRole("link", { name: /to sign in/ });
+			return finish();
+		};
+		const back = async () => shown.user.click(shown.screen.getByRole("button", { name: "Back to Inbox" }));
+
+		const first = await open(FIRST);
+		const unused = await signInHere();
+		await waitFor(() => assert.ok(!first.disabled));
+		await back();
+		await open(FIRST);
+		await shown.screen.findByRole("button", { name: "Sign in" });
+		await back();
+		const second = await open(SECOND);
+		const fresh = await signInHere();
+		assert.notEqual(unused, fresh);
+		await waitFor(() => assert.ok(!second.disabled));
+		assert.deepEqual(answerCalls(shown), []);
+		await shown.user.click(second);
+		await waitFor(() => {
+			const [reply] = answerCalls(shown);
+			assert.deepEqual(reply?.params, { request: SECOND });
+			assert.deepEqual(reply?.args, {
+				answer: {
+					kind: provider.name,
+					name: provider === CompatibleKind ? "provider.example.test" : "Anthropic",
+					input:
+						provider === CompatibleKind
+							? { attempt: fresh, connection: { baseUrl, api: COMPATIBLE_APIS[0] } }
+							: { attempt: fresh },
+				},
+			});
+		});
+		assert.deepEqual(shown.errors, []);
+	});
+}
+
+it("does not cancel a running provider sign-in on Inbox refresh or the loss of transcript Read alone", async () => {
+	const provider = builtInKindOf("anthropic")!;
+	const input = { kind: provider.name, category: "kind" } as const;
+	const ready = question(FIRST, {
+		type: ThingRequestForm.name,
+		input,
+		description: ThingRequestForm.describeInput(input),
+		conversation: { session: DEPLOY_FIX, key: "1", entry: "12" },
+	});
+	const world = fixture([ready]);
+	const { signIn } = providerSignIn(flowOf(provider));
 	const shown = await world.open(DESKTOP, LIST.replace("?", `/${FIRST}?`), {
 		builtIns: ["providers", "auth"],
 		p3Makes: [provider.name],
@@ -1171,7 +1455,7 @@ it("does not cancel a running provider sign-in on Inbox refresh or the loss of t
 	assert.deepEqual(cancelled(), []);
 
 	world.grant.set("view");
-	await waitFor(() => assert.deepEqual(cancelled(), [{ attempt: attemptId }]));
+	await waitFor(() => assert.deepEqual(cancelled(), [{ attempt: "attempt-in-make-1" }]));
 	assert.ok(!providerLink.isConnected, "losing Respond tears down the provider form");
 });
 
@@ -1310,20 +1594,24 @@ for (const viewport of [DESKTOP, PHONE]) {
 				assert.ok(href === destination || href === `/at/w/${LOOSE}${piece}`);
 				const before = shown.log.moves.length;
 				await shown.user.click(link);
-				// Coding replaces the exact message address with the subagent's tab in the same history entry.
+				// The exact message address opens the subagent's tab without losing the entry.
 				const pane = `[data-subagents-pane="${key}"]`;
 				const revealed = `${pane} [data-reveal-entry="${anchor}"] [data-transcript-entry="pi.things.request"]`;
 				const card = await present(revealed);
 				await within(card).findByText(prompt);
 				assert.ok(card.querySelector("em") === null);
-				assert.equal(shown.history.url, pathTo([PI, LOOSE], `/-/~side/pi.subagents.pane/${key}?app=pi.coding.app`));
+				assert.equal(shown.history.url, destination);
 				assert.deepEqual(shown.log.moves.at(before), { kind: viewport === DESKTOP ? "replace" : "push", to: href });
 				shown.back();
 				if (viewport === PHONE) await shown.screen.findByRole("link", { name: "Open conversation" });
-				else await waitFor(() => assert.ok(document.querySelector("[data-coding-inbox]") === null));
+				else {
+					await present(rowSelector(FIRST));
+					assert.ok(document.querySelector("[data-coding-inbox-detail]") === null);
+				}
 				assert.equal(shown.history.url, detail);
 				shown.forward();
 				await present(revealed);
+				assert.equal(shown.history.url, destination);
 				if (viewport === PHONE) {
 					shown.back();
 					await shown.screen.findByRole("link", { name: "Open conversation" });
@@ -1379,6 +1667,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 					await shown.screen.findByText("You already answered");
 					await shown.user.keyboard("{Escape}");
 					await shown.screen.findByRole("button", { name: "Inbox, 0 requests waiting" });
+					shown.back();
 				}
 				const replies = '[data-transcript-entry="pi.things.reply"]';
 				await within(await present(`${pane} ${replies}`)).findByText("Tuesday");

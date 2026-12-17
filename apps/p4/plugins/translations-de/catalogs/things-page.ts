@@ -13,11 +13,13 @@ export const catalog = {
 		general: "Allgemein",
 		requestReviewRole: "Rolle vergeben…",
 		requestRoleTitle: (role: string) => `Rolle „${role}“ für einen Agenten`,
+		requestRoleBeneficiary: (asker: string) => `Rolle für: ${asker}`,
+		requestRoleBeneficiaryHidden: "Rolle für: Agent (Sitzungsname nicht verfügbar)",
 		requestGiveRole: "Rolle vergeben",
 		requestRoleElectorate: "Wer darf antworten: Admins des angefragten Arbeitsbereichs (sonst der Pi-Inhaber).",
-		requestRoleGranted: (role: string, place: string, name: string, at: number) => {
+		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${role} in ${place}` : role;
-			return `${name ? `${name} hat ${grant} vergeben` : `Vergeben: ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
+			return `${name ? `${name} hat ${grant} bestätigt` : `Bestätigt: ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
 		},
 		requestReviewMake: "Erstellen…",
 		requestMakeTitle: (name: string) => (name ? `${name} erstellen` : "Etwas erstellen"),
@@ -148,7 +150,7 @@ export const catalog = {
 		roleAdmin: "Admin",
 		and: " und ",
 		party: "Wer",
-		inviteTitle: (name: string) => `Zu ${name} einladen`,
+		inviteTitle: "Einladen zu",
 		inviteNoteLabel: "Notiz",
 		inviteNotePlaceholder: "Leo",
 		inviteNoteLine: "Die Eingeladenen sehen sie als Namensvorschlag, die Admins hier als Namen des Links.",
@@ -164,6 +166,7 @@ export const catalog = {
 		inviteLink: "Der Einladungslink",
 		inviteLinkFor: (note: string) => `Der Einladungslink (${note})`,
 		copy: "Kopieren",
+		qrCodeLabel: "Der Einladungslink als QR-Code",
 		share: "Teilen",
 		copyLink: "Link kopieren",
 		shareCommand: "Teilen…",
@@ -234,6 +237,7 @@ export const catalog = {
 		linkShownOnce: "Der Link selbst wurde einmal angezeigt, als er erstellt wurde.",
 		revoke: "Widerrufen",
 		revokeOpen: "Widerrufen…",
+		revokeLink: (name: string) => `„${name}“ widerrufen…`,
 		revokeTitle: (name: string) => `„${name}“ widerrufen?`,
 		revokeText: "Niemand kann ihn mehr verwenden.",
 		revokePeople: (count: number) =>

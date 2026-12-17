@@ -32,7 +32,7 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `api/v1/shared/ids.ts`, `api/v1/testing/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `api/v1/shared/full-paths.ts` | full paths on a machine by its system's rules (POSIX's, Windows'), picked by a path's own spelling: the wire's patterns (`FULL_PATH_PATTERN`, a `TypedPath`'s; `PLACED_PATH_PATTERN`, a `FolderPath`'s: joined as its system joins one), taking a path apart and joining it, its folder, its names below a folder, its words from home, its segments in an address; the page, the server and the worker take paths apart alike |
 | `placed-folder.ts` (`placedFolder`, `/v1/server`), `api/v1/shared/ids.ts` (`mintedFolder`) | the one minting point of a placed folder: a typed path as its machine spells it, through its environment (`canonicalPath`, a folder there), joined; `FolderPath`'s only cast is `mintedFolder`'s (also the base's home, and `/v1/testing`'s `ids.folder`, a test's stand-in that asks no machine: a test realpaths its folder first); `scripts/check-machine-paths.ts` holds the code to it |
-| `shipped-docs.ts` (`SHIPPED_DOCS`, `statShippedDoc`, `readShippedDoc`, `/v1/server`) | the base's docs agents read, `pi:<topic>` (the docs plugin's tools): the overview `docs/pi-roam.md`, the plugin guides, the guides they link and the references (`target-api`, `things`, `sessions` read by section only); each file in `package.json`'s `files`, read through the plugin-file reader at p4's own folder (a doc answered whole within a plugin text's bound, `PLUGIN_TEXT_MAX`; a section-only one read as large as it is, `readOwnFile`, its sections each within that bound); a topic not in the list reads nothing. A shipped doc stands alone: its relative links name shipped files only, the rest are repository addresses (`test/shipped-docs.test.ts`) |
+| `shipped-docs.ts` (`SHIPPED_DOCS`, `statShippedDoc`, `readShippedDoc`, `/v1/server`) | the base's docs agents read, `pi:<topic>` (the docs plugin's tools): the overview `docs/pi-roam.md`, the plugin guides, the guides they link and the references (`target-api`, `things`, `sessions` read by section only); each file in `package.json`'s `files`, read through the plugin-file reader at Pi Roam's own folder (a doc answered whole within a plugin text's bound, `PLUGIN_TEXT_MAX`; a section-only one read as large as it is, `readOwnFile`, its sections each within that bound); a topic not in the list reads nothing. A shipped doc stands alone: its relative links name shipped files only, the rest are repository addresses (`test/shipped-docs.test.ts`) |
 | `applying.ts`, `apply-records.ts`, `base-code.ts`, `observed-plugins.ts`, `plugin-failures.ts` | the apply path, its record, base-change detection, the plugins view |
 | `page-plugins.ts`, `page-plugins-server.ts`, `web/page-plugins.ts` | the owner's pages' reports of web facets that failed to load there, into the plugins view's failures |
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
@@ -81,8 +81,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   than the user's private group (a group of the user's alone, so a umask of 002 passes on a system with user private
   groups), with the fix in the message. A missing plugin root is made 0700 (whatever the umask) only under a folder of
   the user's own that it may write to; else it counts as empty. In a cache directory others
-  may write to, p4's own entry (`node/`) is removed, nothing else (with `--dir` it is `<dir>/cache`, a name the owner
-  may use). Data and state are declared hidden from agents by the environments plugin (`MachineHost.hidden`); the
+  may write to, Pi Roam's own entry (`node/`) is removed, nothing else (with `--dir` it is `<dir>/cache`, a name the
+  owner may use). Data and state are declared hidden from agents by the environments plugin (`MachineHost.hidden`); the
   config is not, so an agent can work on the owner's plugins (with `--dir` the config is in the data directory, so
   hidden too).
 - **`server.sock` is taken first:** it is the lock (a second server on the directory fails) and the channel, one JSON
@@ -96,7 +96,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   path>`), which is its lock as the socket file is on POSIX: the first listen holds it, the kernel frees it when its
   holder exits, so no guard is needed. Pipe names are the whole machine's, so any local user may take that name first:
   the start is refused then, naming the pipe (a denial of service, as the UI's port allows on every system). Such a
-  process cannot answer as p4: after it listens, the holder writes a new key beside its socket path
+  process cannot answer as the Pi: after it listens, the holder writes a new key beside its socket path
   (`server.key`), and a client sends a nonce first, checks the holder's HMAC of it under that key, and only then sends
   its request; a holder that can't prove itself is `unproven`, nothing it says is used and no pid of its is signalled.
   Other users may open the holder's pipe read-only (a pipe's default access list), never write to it, and the holder
@@ -314,8 +314,8 @@ every plugin under an owed repository, never another pending edit; Apply ships e
 **A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
 machine each recording takes about 0.4 s, the worst in the gates 50 s): a Node base's scan past it has its base child
 killed and is answered "base not compared: server: the scan took longer than 180 s", tried again at the next apply. The
-page's build is the web surface's own, its one build: p4 never ends it. Past its deadline every apply stops waiting for
-it (the deadline counts once) and answers "base not compared: web: ..."; the scans start then, and the page's step
+page's build is the web surface's own, its one build: Pi Roam never ends it. Past its deadline every apply stops waiting
+for it (the deadline counts once) and answers "base not compared: web: ..."; the scans start then, and the page's step
 fails its host without waiting for that build, so its plugins stay dirty until an apply after the build publishes them.
 The build's record is added once it ends, and the next apply compares it. The deadline counts from the recording's start
 (the first apply, or the owner opening the Plugins page): a page request may have begun the build earlier inside Chord's
@@ -372,13 +372,13 @@ request and label are made of, for a request, a staging and each `pi.json` gener
 can't be looked at, for any reason, keeps its written path and is refused by the staging with the reason, never
 failing the start, the file's follow or a request), versions (`versions.ts`, semver in the base, which facets can't import), and the
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
-`@earendil-works/p4` peer range admits this p4; a git ref exactly, through `git ls-remote` with full ref names) and
-fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes
-`package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
-and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
-reads them, each package's p4 peer range and dependencies (no host package, at any install top either), no `.npmrc`
-at an install top; no text the preview shows from the package (a manifest's fields, a warning) holds a control
-character. Nothing of the package runs and no
+`@earendil-works/p4` peer range admits this Pi's version; a git ref exactly, through `git ls-remote` with full ref
+names) and fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's
+`fetchPlugin` writes `package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at
+most 100,000 entries and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker
+as the selection reads them, each package's `@earendil-works/p4` peer range and dependencies (no host package, at any
+install top either), no `.npmrc` at an install top; no text the preview shows from the package (a manifest's fields, a
+warning) holds a control character. Nothing of the package runs and no
 dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside `process.execPath`; git
 and tar from the system, each checked once per server (a check its caller stopped is not kept). The commands
 (`commands.ts`) run in their own process group (on Windows their process tree, through a bounded `taskkill`), killed
@@ -387,7 +387,7 @@ goes to the server's log only, its last 64 KiB, terminal controls stripped, as e
 that throws is a failed attempt like any other, one its caller stopped none. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
 one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `files.ts`; `p4 paths` names them
-`sources` and `copies`); p4 deletes only a link with a reserved name (never its target) and a copy
+`sources` and `copies`); Pi Roam deletes only a link with a reserved name (never its target) and a copy
 holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
 logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
 its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned
@@ -463,7 +463,7 @@ Plugins page's source parts are the chrome's (target-api §21, "Plugin sources")
 | Entry point | For | Holds (target-api §2 lists every name) |
 | --- | --- | --- |
 | `@earendil-works/p4/v1` | every facet; browser-safe | `plugin` (every name a plugin declares, target §2 "Names"), Chord's root less its definers of names, pi-schema's root, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `withTicks`, `reportError`, the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`); the things layer's shared names (kinds, interfaces, workspaces, roles and ticks, marks, selections, the lists and objects it serves) |
-| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `SignedOutPageScripts`, `ServerCommands`, `SessionAccess`, the base's plugin state (read only), control messages, `processLock`, token helpers, `piEnvDaemons` and pi-env's client, pi-mcp's client, Durable's and pi-ai's roots; the things layer's server side (`thingServer`, `Things`, `People`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, ...) |
+| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `PageHeadScripts`, `ServerCommands`, `SessionAccess`, the base's plugin state (read only), control messages, `processLock`, token helpers, `piEnvDaemons` and pi-env's client, pi-mcp's client, Durable's and pi-ai's roots; the things layer's server side (`thingServer`, `Things`, `People`, `ThingRecords`, `ThingCleanups`, `PersonsRemoved`, ...) |
 | `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's roots with Durable's worker surface, `piEnvDaemons` and pi-env's client, `chord`, `hold`, `admitBySessionAccess` |
 | `/v1/web` | web facets | Chord's React bindings, `PageConnection`, component tokens, `namedContext`, the route, the link base (`LinkBase`, `useLinkHref`), sheets, popups, icons, the things layer's page side (`thingPage`, `appView`, the view host, its row components and hooks) |
 | `/v1/web/kit` | the base's component implementations and the page host (the things and chrome plugins, a token's replacement) | `PageRoot`, the page host's parts (`PageShown`, `usePageStep`, `useRoute`, ...), the registries of kinds' pages, faces and headings, the view order, the pickers' and owners' lists, the things plugin's own dialogs and moves, the tokens' props types |
@@ -509,7 +509,7 @@ The base's own tests in `test/` add:
 | `test/topology.ts` | server and workers as hosts in one process with the real `serverCoreFacet`, `admitRoute`, `workerCoreFacet`; `client`, `reload`, `count`. No fork, IPC or apply |
 | `test/command.test.ts` | `p4` as processes on a temporary home: crashes, stale sockets, hung servers |
 | `npm run release:p4:local -- --out /tmp/p4-release --force` (repository root) | the installed package, a third-party plugin on the installed API; it needs every system's pi-env daemon in `packages/env/bin/` first, prebuilt (CI's `env-daemons` artifacts, or a released pi-env's `bin/`), and refuses otherwise; CI runs it on Linux in `.github/workflows/p4-release.yml`, with daemons built from the commit |
-| `test/apply.test.ts` with `copyApp` (`test/copied.ts`) | a copy of p4 as `p4 server`, its base files edited, applied |
+| `test/apply.test.ts` with `copyApp` (`test/copied.ts`) | a copy of Pi Roam as `p4 server`, its base files edited, applied |
 
 Helpers: `test/support.ts` (`PROBE`, `AGENTS_PROBE` with `letIn` and `WITHOUT_SESSIONS`, `ANN`, `launch`, `launchPi`,
 `childrenOf`, `temporaryHome`, `homeEnv`, `envWithHome`, `withoutXdg`), `test/until.ts` (`eventually`, `collected`; `within` is `/v1/testing`'s), `test/mutate.ts` (the mutation check; the base's own rules in `test/mutations.ts`).
@@ -518,15 +518,16 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 `plugins/sign-in/test/owner.test.ts` does
 (`(await t.host.registry(ServerCommands, ctx)).value.get("owner-link")!.run(ctx)`); a wrap with `workerScripts`
 (`plugins/runner/test/runner.test.ts`), whose root is judged as a test server's tested root (each folder with its
-`plugin.json`; `origin` `"earendil"` for p4's own plugins, which take `pi.*` names).
+`plugin.json`; `origin` `"earendil"` for Pi Roam's built-in plugins, which take `pi.*` names).
 
 ## Rules
 
 1. **Build on the base's registries from a plugin:** an owner's command is a `ServerCommands` entry (the owner's OS
-   user only; a JSON answer), a hook on links a `LinkOpened` entry returning its disposer, script for a page with no
-   sign-in a `SignedOutPageScripts` entry (plain script, run with the page's nonce only when the page's head read no
-   sign-in, which the page's entry follows; a classic script sharing the page's globals, so wrapped as an IIFE: whoever
-   reaches the page runs it, so no data or secret goes there), work that keeps a worker alive a `WorkerBusy` count,
+   user only; a JSON answer), a hook on links a `LinkOpened` entry returning its disposer, script for the page's head a
+   `PageHeadScripts` entry (plain script, run with the page's nonce before the base's own scripts and the first paint:
+   `when: "always"` on every page (the chrome's theme as this browser last saw it), `"signedOut"` only when the page's
+   head read no sign-in, which the page's entry follows; a classic script sharing the page's globals, so wrapped as an
+   IIFE: whoever reaches the page runs it, so no data or secret goes there), work that keeps a worker alive a `WorkerBusy` count,
    what a worker's end owes an `atEnd` step (check `ending` first; register before acquiring what it closes).
 2. **One runner; wraps change how workers run.** A wrap running sessions elsewhere answers `pids()` and `state()` for
    its own plus `inner`'s, reports through `workerReported`, and keeps its state in its contributing object.
@@ -606,14 +607,14 @@ them a signed nightly's sign-ins fail with `Cannot find module …/dist/chunks/a
 both on the server and a worker.
 
 ```ts
-// wrong: a module p4 bundles, loading by a path built at runtime
+// wrong: a module Pi Roam bundles, loading by a path built at runtime
 await import(new URL(`./${name}.js`, import.meta.url).href);
 // right: literal imports the bundler follows into chunks of their own
 registerLazyOAuthFlows();
 registerLazyBedrockProvider();
 ```
 
-**Linux-only facts:** relying on them makes p4 fail on an Android phone whose kernel lacks
+**Linux-only facts:** relying on them makes Pi Roam fail on an Android phone whose kernel lacks
 `/proc/<pid>/task/<pid>/children` and which refuses hard links. A process says its state over IPC or a marker file;
 a private file is written with `writePrivate` (temporary, synced, renamed).
 
@@ -658,7 +659,7 @@ Under `apps/p4/`:
   them all: the ssh plugin's SSH hosts (`runtime.ts`: a Unix socket broker, master connections). The secrets plugin's
   built-in key vault works there, its key unencrypted and protected only by the profile's access list
   (`file-vault.ts`, `WINDOWS_KEY_FILES`), which the same first words say; a key wrapped by the system (DPAPI) or an
-  access list p4 sets and checks is later work. The processes remain: a stop that has to kill
+  access list Pi Roam sets and checks is later work. The processes remain: a stop that has to kill
   ends each process at once (any signal is `TerminateProcess`; a negative pid ends its leader alone), the supervisor's
   stop of its server is no clean close, and detached workers outlive a crashed server until their link drops:
   [ERNDL-1059 Platform hardening of the command channel: Windows named pipes, the takeover

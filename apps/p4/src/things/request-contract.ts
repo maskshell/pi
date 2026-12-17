@@ -8,6 +8,7 @@ import {
 	int,
 	lit,
 	MessageSchema,
+	map,
 	method,
 	nul,
 	obj,
@@ -176,7 +177,8 @@ export const RequestV1 = thingsPlugin.remote("request", {
 export const Request = evolve(RequestV1, (e) => e.args("read", obj({ at: opt(RequestReadAt) })));
 
 /** The stored target of an internal Make request; registry changes cannot switch its category. */
-export const ThingRequestTarget = obj({ kind: KindName, category: oneOf("kind", "interface") });
+export const ThingRequestTargetFields = { kind: KindName, category: oneOf("kind", "interface") };
+const ThingRequestTarget = obj(ThingRequestTargetFields);
 export type ThingRequestTarget = Static<typeof ThingRequestTarget>;
 
 /** The immutable fields needed to decide the members of a Request hold. */
@@ -240,7 +242,7 @@ export const SessionRequestPageArgs = obj({
 export const SessionRequestPage = obj({ rows: arr(SessionRequestRow), next: opt(SessionRequestCursor) });
 
 /** Status of the requests raised by a session, held by that session's worker. */
-export const SessionRequests = thingsPlugin.remote("session-requests", {
+export const SessionRequestsV1 = thingsPlugin.remote("session-requests", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -250,6 +252,11 @@ export const SessionRequests = thingsPlugin.remote("session-requests", {
 		read: method(obj({ request: RequestId }), SessionRequestRow),
 	},
 });
+
+/** The worker can also discover the JSON Schema of the suggestions a Make request accepts. */
+export const SessionRequests = evolve(SessionRequestsV1, (e) =>
+	e.addMethod("requestSchema", obj({ kind: KindName }), map(RequestValue)),
+);
 
 const OriginToolCall = str({ min: 1, max: 400 });
 const OrdinaryOriginFields = { conversation: DurableIdText, toolCall: OriginToolCall };
@@ -310,6 +317,15 @@ export const SessionRequestDelivery = union([
 	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
 ]);
 export type SessionRequestDelivery = Static<typeof SessionRequestDelivery>;
+
+/** What a pending job retains: the accepted Question answer lives only on the request. */
+export const RequestDeliveryReference = union([
+	obj({ ...SessionDeliveryFields, kind: lit("raised") }),
+	obj({ ...SessionDeliveryFields, kind: lit("settled"), status: SettlementStatus }),
+	obj({ ...SessionDeliveryFields, kind: lit("card") }),
+	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
+]);
+export type RequestDeliveryReference = Static<typeof RequestDeliveryReference>;
 
 /** What committed in the destination conversation, or that the destination is gone. */
 export const SessionRequestDeliveryResult = union([

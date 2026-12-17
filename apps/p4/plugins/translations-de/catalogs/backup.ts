@@ -16,6 +16,7 @@ export const catalog = {
 		kindTitle: "Sicherung",
 		tickManage: "Verwalten",
 		enabled: "Dieses Pi sichern",
+		enabledSoon: "Kommt bald: Sicherungen lassen sich noch nicht einschalten.",
 		where: "Speicherort der Sicherungen",
 		saveRecoveryKey:
 			"Bewahre deinen Wiederherstellungsschlüssel sicher auf; du brauchst ihn, um deine Anmeldungen wiederherzustellen.",
@@ -48,7 +49,6 @@ export const catalog = {
 		folder: "Ein Ordner",
 		radius: "Dein Radius-Konto",
 		useRadius: "In deinem Radius-Konto sichern",
-		restoreTitle: "Ein Pi wiederherstellen",
 		restoreWhy: "Ein Pi aus seiner Sicherung wiederherstellen",
 		restoreFolder: "Ein Ordner",
 		restoreOnMachine:

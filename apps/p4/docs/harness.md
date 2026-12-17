@@ -28,7 +28,7 @@ installing them), `settings.ts` (choices into Durable), `codemode.ts`.
 
 A worker facet imports the harness's contract from `@earendil-works/p4/v1/worker/harness` (bundled into the facet as
 a copy, like every built-in's contract): `thingTools`, `workspaceTools`, `thingHarness`, `defineTool` (Durable's, typed
-with p4's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `makeAsAgents`, `makeWorkspaceAsAgents`,
+with Pi Roam's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `makeAsAgents`, `makeWorkspaceAsAgents`,
 `inEffectAt`, `noPlace`, `MAKER_NOTE`, `WORKSPACE_FROM`, `againWhen`, the types `SessionObjects`, `HeldThing` and
 `KindToolsDeclaration`. From the base's `@earendil-works/p4/v1/worker` (the worker loads one instance): `chord`,
 `hold`, and Durable's values (`hook`, `ToolTask`, `defineExtension`, `section`). Schemas (`obj`, `str`, `opt`, ...),
@@ -159,7 +159,9 @@ function edit() {
   place, or a thing living at a place, for every kind, `__archive({ workspace })` and `__restore({ workspace })` archive
   a place and bring it back by its id alone, and `__move({ to, workspace?, thing? })` moves a place (the session or one
   above it too) or a thing living at a place into `to`, its report read first with `__preview_move({ workspace, to })`
-  (target §6); a kind's tools leave them to it.
+  (target §6); a kind's tools leave them to it. The one exception: the agents' own session, which `__archive` refuses,
+  is archived by the session kind's `pi__sessions__session__archive` once their run answered (target §9, "Archiving its
+  own session").
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
 
   | Parameter | Source |
@@ -272,8 +274,9 @@ await host.root(async (root) =>
   (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
   `<noun>__<verb>` ([names.md](names.md)). The one exception: a part's tool in a namespace of its own (Durable's
   `ToolRegistration.namespace`) is named under that namespace, which must be an MCP server's: the MCP server kind's
-  tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>`, as are those of the servers of
-  `mcp.json` files the mcp plugin runs where the agents work (the things' first, names.md). A name that fails the
+  servers' tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>` (the kind's own tools are
+  `pi__mcp__server__<verb>`), as are those of the servers of `mcp.json` files the mcp plugin runs where the agents work
+  (the things' first, names.md). A name that fails the
   harness's checks is left out and reported once while it is given so (given right in between, or not at all, and
   wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many
   actions: one tool per verb, never a flag parameter.
@@ -338,9 +341,13 @@ await host.root(async (root) =>
 - **An object for one call:** `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` runs as the
   session's worker and releases what it took when it settles.
 - **Requests for people.** `pi__things__workspace__ask({ question, choices?, why?, to? })` asks eligible people in
-  this session. `__ask_role({ workspace, role, why })` asks for a role at a strict ancestor; an approved grant makes
-  the session Private. `__request({ kind, workspace?, why })` asks someone to make a thing, optionally by interface.
-  The responder supplies the Make inputs. Each tool returns `{ request, status }` immediately. A Question's checked
+  this session. `__ask_role({ workspace, role, why })` asks an Admin to set the agents' role at a strict ancestor,
+  even if they already hold that rung or a higher one. A new or changed grant makes the session Private; an
+  identical direct grant is left as is. `__request({ kind, workspace?, why, prefill? })` asks someone to make a thing,
+  optionally by interface. Call `__request_schema({ kind })` to discover the JSON Schema for `prefill`. Suggest a
+  `name` and, for a concrete kind, any known public Make fields in `input`. Each supplied field must match its full
+  schema. The request stores suggestions, so keep credentials and sign-in handles out. The person reviews and edits
+  the form before submitting. Each ask returns `{ request, status }` immediately. A Question's checked
   answer goes to the asking conversation and is visible to anyone with transcript Read. Role and Make send only a
   status update; the agent checks its current roles or reachable things through the ordinary lists. Settlement can
   reach an active run as steering. `__requests({ closed?, after?, limit? })` lists session requests, and
@@ -412,8 +419,8 @@ plugin asks people and delivers the answer (Durable's `harness.signal()` with th
 Hooks in every conversation come from an always-installed extension: `self.contribute(HarnessPlugins,
 [defineExtension({ name, hooks, tools })])`. Its tools follow the same install rules. `HarnessSettings` gives Durable's
 run settings (`retry`, `compaction`, ...): each top-level field has one owner, a second is reported. A field no plugin
-sets is p4's where it has one: `steeringMode` and `followUpMode` are `"all"` (queued steers join the run's next step
-together, queued follow-ups one next run: two subagents' reports are read in one turn), else Durable's default.
+sets is Pi Roam's where it has one: `steeringMode` and `followUpMode` are `"all"` (queued steers join the run's next
+step together, queued follow-ups one next run: two subagents' reports are read in one turn), else Durable's default.
 
 ### Handing off to fresh context
 
@@ -682,12 +689,15 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 Paths under `apps/p4/plugins/`.
 
 - An acting kind's tools: `markdown-documents/worker.ts` (the whole file), `sessions/tools.ts` (an Override here make, a partial
-  `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own read and edit).
+  `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own read and edit, and its archive,
+  `sessions/archive-own.ts`).
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
   call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
 - A part with `env` and a prompt section: `environments/worker.ts` (`machinePart`, `whereSection`).
 - An always-installed extension whose tools call a server object for one call, one of them a replay-safe write that
   outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/developing.md)).
+- A plugin's own request type raised from a kind's tool, with its form: `mcp/sign-in-request.ts` (`workerRaise`),
+  `mcp/agent-tools.ts` (`ask_sign_in`, `raiseAsAgents`), `mcp/sign-in-form.tsx` (`requestForm`'s form).
 - Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
   `markdown-documents/test/worker.test.ts` (scripts through `testHarness`).
 - The part's types: `harness/harness-part.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`), through the harness's

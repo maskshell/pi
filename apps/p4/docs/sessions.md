@@ -120,7 +120,11 @@ main conversation (so its default too) with Configure on its agent thing (Editor
 and the machine rule checked by A for the agents and that session's agents, `name`, `opensWith` and `shared` with
 Rename and Share at that session; a level alone keeps that session's model. A subagent is refused `session`. `read`'s
 `session` answers another session's settings the same way (Read there, Viewer): its model and location its main
-conversation's, else its default.
+conversation's, else its default. The main agent archives its own session with `pi__sessions__session__archive`
+(`archive-own.ts`): the tool marks the run (`ArchiveMarkDoc`), and once that run answered an `afterRun` hook's task
+archives through `OwnAgent.archive`, which checks the agents' Move in the session (Editor) and archives as the server;
+a memo written before the archive keeps the task a restore resumes from archiving again (target-api §9, "Archiving its
+own session").
 
 ### Subagents on A
 
@@ -367,14 +371,12 @@ rendered and never renders, so a token still renders only the component showing 
 by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
 on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
 handle: it shows at once. Reduced motion is Elanor's: nothing while it streams, then whole. An answer's foot waits for
-its last letter. Until the agent is done and the last letter on screen shows (`Reveals.anyWriting`), the turn goes on:
-the list's `holding` keeps its end's measured room (`[data-transcript-room]`, below the rows), so a shorter thought
-after a longer one, or the thought going as the answer comes, moves nothing below; the room is at most a quarter of the
-viewport (a call's output folding once it ended brings the rows down by the rest, never a screen of blank); a width change (a pane resized, a
-side view opened or closed beside the list) wraps the rows anew, which holds no room: each kept height carries the
-width it was measured at, and a row measured anew at another width moves the held room with its height, so the room as
-drawn stays (`list/virtual-list.tsx`, `list/heights.ts`); once over, the room closes in `movement.disclosure`'s time,
-the end coming down with it. A turn's answer with nothing before it (`alone`, the key of the line it replaces:
+its last letter. The list holds no room at its end: a row that gets shorter brings the rows below it up. A running
+line's thought keeps its room while the run goes on (it only grows, within its own few lines:
+`rows/activity-row.tsx`, `onlyGrows`), so a shorter thought after a longer one moves nothing below; the room goes with
+the thought once the run is over. Room held at the list's end for every row that shrank (a call's output folding, a
+card settling) would stand as blank below the rows for the rest of the turn. The estimator learns from a
+row's first measurement only (`list/virtual-list.tsx`, `take`). A turn's answer with nothing before it (`alone`, the key of the line it replaces:
 `tailRows`, `inPlaceOf` in `committedRows`) stands where its "Working…" line waited, at least its 40 px with its first
 line in their middle; arriving while that line was on screen it fades in over a copy of the line fading out
 (`in-place.ts`, `WaitingLines`: the line shows itself there, the answer copies its element as it mounts).
@@ -435,8 +437,8 @@ carried page by page to the conversation's start.
   the conversation's spend from its ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its
   subagents'), summed once per ledger. The context's split into system prompt and tools needs estimates only the worker
   can make (the prompt sections and tool definitions a request sends): not shown.
-- `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
-  triggers; target §18). `send(parts, whenBusy, ctx, files?)` says how the message reaches an agent that works: Send and
+- `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, chips in a centred row
+  under its frame, `below`, completions at their triggers; target §18). `send(parts, whenBusy, ctx, files?)` says how the message reaches an agent that works: Send and
   Enter steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session
   (`where.session`) a right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer
   and Queue with their keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person
@@ -445,7 +447,9 @@ carried page by page to the conversation's start.
   slot beside it; a stored draft the chips' schema refuses (an older shape) is dropped, and storage that can't keep the
   words (refused, or full even then) shows "This draft can't be saved on this device". `header` is what the placing view
   shows above the field, in Elanor's `Composer.Header` before the composer's own notices (its notices among it, Elanor's
-  `Notice`s; the placing view memoizes it); `notice` an event with a × after it. It fills its place;
+  `Notice`s; the placing view memoizes it); `notice` an event with a × after it. Its handle's `fill(text)` replaces the
+  draft's whole value (`DraftStore.edit`), the caret at its end, focused but on a touch screen: a prompt the onboarding
+  tour puts in the box for the person to send. It fills its place;
   `--transcript-composer-hang: 1` there hangs its field out by its text inset (Elanor's `--composer-hang`), so its text
   and the footer's line up with the content around it (`composer.module.css`). With the field focused on a device worked
   by touch alone and the on-screen keyboard up (the viewport shorter by it, `keyboard.ts`: Android's Back puts the
@@ -568,7 +572,8 @@ change. Nothing is stored or timed: a closed tab, a dropped link or a lost `Sess
 Everyone by name is **`SessionHere { session }`**, one whole live list held only while someone looks at it (the coding
 app's Share sheet, which gives `Share` who is here: their rows first and marked); a join or a leave tells it that row
 alone. Both come
-through `/v1/sessions`; the coding app draws them in `plugins/coding/session-here.tsx`.
+through `/v1/sessions`; the coding app draws them in `plugins/coding/session-here.tsx`, a chip in the session's dock
+above the composer.
 
 ### Read marks
 

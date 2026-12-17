@@ -47,6 +47,7 @@ import {
 	QuestionAnswer,
 	type RaisedRequest,
 	type RequestAnswer,
+	type RequestDeliveryReference,
 	type RequestHead,
 	type RequestId,
 	RequestInboxFields,
@@ -68,7 +69,7 @@ import {
 import { REQUEST_RETENTION_MS, type RequestDeadline } from "./request-deadlines.ts";
 import type { RequestDeliveries } from "./request-delivery.ts";
 import { Question } from "./request-question.ts";
-import { AskRole, checkRoleRequestRung, RoleRequestAnswer, RoleRequestWhy, roleRequestPath } from "./request-role.ts";
+import { AskRole, RoleRequestAnswer, RoleRequestWhy, roleRequestPath } from "./request-role.ts";
 import type { RequestDecision, RequestResponse, RequestTally } from "./request-rules.ts";
 import {
 	RequestAddressees,
@@ -298,10 +299,7 @@ export class RequestStore {
 				const { request, status } = await this.readSession(tx, session, match.request);
 				return { request, status };
 			}
-			const check = (asks: Asks) => {
-				roleRequestPath(asks, by, workspace);
-				checkRoleRequestRung(asks, by, { workspace, role });
-			};
+			const check = (asks: Asks) => roleRequestPath(asks, by, workspace);
 			check(this.#reads().rules);
 			this.#roleRequests.checks.put(tx, { structure: check });
 			// Only new invocations join by the coarser pending key, even from different conversations.
@@ -322,13 +320,15 @@ export class RequestStore {
 	}
 
 	/** Resolves a worker's Make target using the server's registry, never a caller-supplied category. */
-	#makeTarget(input: RaiseArgs["input"]): ThingRequestTarget {
-		if (checkValue(ThingRequest.input, input) !== undefined)
-			throw invalid("args", "A Make request must name a thing kind or interface.");
-		const { kind } = input as Static<typeof ThingRequest.input>;
-		const target = this.#thingKinds.target(kind);
-		if (target === undefined) throw invalid("args", `things: no thing kind or interface ${kind}`);
-		return target;
+	#makeTarget(input: RaiseArgs["input"]): Static<typeof ThingRequestForm.input> {
+		const error = checkValue(ThingRequest.input, input);
+		if (error !== undefined) throw invalid("args", `Invalid Make request at ${error}`);
+		const { kind, prefill } = input as Static<typeof ThingRequest.input>;
+		const { category, schema } = this.#thingKinds.target(kind);
+		if (prefill === undefined) return { kind, category };
+		const problem = checkValue(schema, prefill);
+		if (problem !== undefined) throw invalid("args", `Invalid prefill for ${kind} at ${problem}`);
+		return { kind, category, prefill };
 	}
 
 	/** The indexed keys a Request admission follows, and the newest change to a person's Inbox. */
@@ -524,18 +524,19 @@ export class RequestStore {
 				if (workspace !== row.workspace) roleRequestPath(asks, agents, workspace);
 				const offer = offerCheck({ workspace, caller, party: agents });
 				if (!offer.allowed(asks)) throw offer.refusal();
-				checkRoleRequestRung(asks, agents, grant);
 			},
 		});
 		if (grant === undefined) return;
 		const { workspace, role } = grant;
-		// A role ask only changes the rung, not the plugin roles a Share holder already gave this party.
-		const extras = this.#reads().c.roles.get({ at: workspace, partyKey: partyKey(agents) })?.extras ?? [];
+		// Approving an identical direct grant settles the request without changing its attribution or Privacy.
+		const current = this.#reads().c.roles.get({ at: workspace, partyKey: partyKey(agents) });
+		if (current?.role === role) return;
+		// Change the rung, not the plugin roles a Share holder already gave this party.
 		await this.#roleRequests.roles.put(tx, {
 			at: workspace,
 			party: agents,
 			role,
-			extras,
+			extras: current?.extras ?? [],
 			source: MANUAL,
 			by: caller,
 		});
@@ -950,8 +951,36 @@ export class RequestStore {
 		return members;
 	}
 
+	/** Rebuilds outstanding placements from their stored origins, before retiring old delivery jobs. */
+	async requeueDeliveries(tx: Tx, deliveries: RequestDeliveries): Promise<void> {
+		for await (const row of tx.rows(
+			this.#rows,
+			query(Requests).where((r) => eq(r.type, Question.name)),
+		)) {
+			const asking = ordinaryOrigin(row);
+			if (asking === undefined) continue;
+			const { session, ...origin } = asking;
+			const { request, outcome } = row;
+			if (row.entry === undefined) deliveries.start(tx, session, { ...origin, kind: "raised", request });
+			if (row.delivery === "pending" && outcome !== null)
+				deliveries.start(tx, session, { ...origin, kind: "settled", request, status: outcome.kind });
+		}
+		for await (const { request, conversation, toolCall, card, delivery } of tx.rows(
+			this.#conversations,
+			query(RequestConversations),
+		)) {
+			if (card !== "pending" && delivery !== "pending") continue;
+			const row = await tx.get(this.#rows, { request });
+			if (row?.by.kind !== "agent") continue;
+			if (card === "pending")
+				deliveries.start(tx, row.by.session, { kind: "card", request, conversation, toolCall });
+			if (delivery === "pending" && row.outcome !== null)
+				deliveries.start(tx, row.by.session, { kind: "notice", request, conversation, status: row.outcome.kind });
+		}
+	}
+
 	/** Whether a delivery still needs an acknowledgement and its request is retained. */
-	async deliveryPending(tx: Tx, { request, kind, conversation }: SessionRequestDelivery): Promise<boolean> {
+	async deliveryPending(tx: Tx, { request, kind, conversation }: RequestDeliveryReference): Promise<boolean> {
 		if (kind === "card" || kind === "notice") {
 			const placement = await tx.get(this.#conversations, { request, conversation });
 			return (kind === "card" ? placement?.card : placement?.delivery) === "pending";
@@ -960,10 +989,22 @@ export class RequestStore {
 		return row !== undefined && (kind === "raised" ? row.entry === undefined : row.delivery === "pending");
 	}
 
+	/** Loads the checked Question answer only for a still-pending, retained delivery. */
+	async resolveDelivery(tx: Tx, delivery: RequestDeliveryReference): Promise<SessionRequestDelivery | undefined> {
+		if (delivery.kind !== "settled" || delivery.status !== "resolved")
+			return (await this.deliveryPending(tx, delivery)) ? delivery : undefined;
+		const row = await tx.get(this.#rows, { request: delivery.request });
+		if (row?.type !== Question.name || row.delivery !== "pending" || row.outcome?.kind !== "resolved") return;
+		// Question's first-answer rule records the checked answer itself as its immutable result.
+		const { result } = row.outcome;
+		if (checkValue(QuestionAnswer, result) !== undefined) return delivery;
+		return { ...delivery, answer: { text: (result as Static<typeof QuestionAnswer>).text } };
+	}
+
 	/** Records a stored request entry's anchor or the settled reply's disposition, independently of one another. */
 	async acknowledgeDelivery(
 		tx: Tx,
-		delivery: SessionRequestDelivery,
+		delivery: RequestDeliveryReference,
 		result: SessionRequestDeliveryResult,
 	): Promise<void> {
 		const { request, kind, conversation } = delivery;
@@ -1026,17 +1067,7 @@ export class RequestStore {
 		}
 		if (target !== undefined && outcome !== null) {
 			const { session, ...origin } = target;
-			const answer = outcome.kind === "resolved" ? outcome.answers[0]?.answer : undefined;
-			// Use only the built-in Question's checked answer, never the rule's generic result.
-			const accepted =
-				checkValue(QuestionAnswer, answer) === undefined ? (answer as Static<typeof QuestionAnswer>) : undefined;
-			this.#deliveries.start(tx, session, {
-				...origin,
-				kind: "settled",
-				request,
-				status: outcome.kind,
-				...(accepted === undefined ? {} : { answer: { text: accepted.text } }),
-			});
+			this.#deliveries.start(tx, session, { ...origin, kind: "settled", request, status: outcome.kind });
 		}
 		tx.update(
 			this.#rows,
@@ -1190,7 +1221,8 @@ function requestHeadOf(
 
 function thingTargetOf(row: Pick<RequestRow, "input" | "version">): ThingRequestTarget {
 	// The built-in schema checks the stored request at its version.
-	return ThingRequestForm.inputAt(row.input, row.version) as ThingRequestTarget;
+	const { kind, category } = ThingRequestForm.inputAt(row.input, row.version) as ThingRequestTarget;
+	return { kind, category };
 }
 
 function requestNotGiven() {

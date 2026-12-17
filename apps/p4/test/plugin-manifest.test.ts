@@ -91,7 +91,7 @@ describe("readManifest", () => {
 
 	it("refuses each field that is missing, of the wrong type or empty, naming it", () => {
 		const cases: [Record<string, unknown>, string][] = [
-			[{ version: undefined }, "version: missing (every plugin outside Pi's own has one)"],
+			[{ version: undefined }, "version: missing (every plugin outside Pi Roam's own has one)"],
 			[{ version: 1 }, "version: not a string"],
 			[{ title: undefined }, "title: missing"],
 			[{ title: " " }, "title: empty"],
@@ -153,11 +153,11 @@ describe("readManifest", () => {
 		const written = readManifest(JSON.stringify({ ...JSON.parse(shipped), version: "1.0.0" }), "earendil", P4);
 		assert.equal(written.kind === "read" && written.manifest.version, P4);
 		assert.deepEqual(written.kind === "read" && written.warnings, [
-			"version: a shipped plugin's version is p4's; leave it out",
+			"version: a shipped plugin's version is Pi Roam's; leave it out",
 		]);
 		assert.equal(
 			refusal(shipped, "yours").error,
-			"plugin.json: version: missing (every plugin outside Pi's own has one)",
+			"plugin.json: version: missing (every plugin outside Pi Roam's own has one)",
 		);
 		assert.equal(
 			refusal(shipped, "yours").name,
@@ -172,7 +172,7 @@ describe("readManifest", () => {
 		if (read.kind !== "read") return;
 		assert.equal(read.manifest.icon, null);
 		assert.deepEqual(read.warnings, [
-			'icon: "rocket_launch" is no icon of p4\'s set; the default icon shows',
+			'icon: "rocket_launch" is no icon of Pi Roam\'s set; the default icon shows',
 			'unknown field "homepage"',
 		]);
 		const schema = readManifest(manifest({ $schema: 3 }), "yours", P4);
@@ -188,7 +188,7 @@ describe("quoted", () => {
 		const icon = `${"a".repeat(64)}b`;
 		const read = readManifest(manifest({ icon }), "yours", P4);
 		assert.deepEqual(read.kind === "read" && read.warnings, [
-			`icon: "${icon}" is no icon of p4's set; the default icon shows`,
+			`icon: "${icon}" is no icon of Pi Roam's set; the default icon shows`,
 		]);
 	});
 });

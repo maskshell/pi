@@ -558,7 +558,7 @@ and its `held` are new when its state, its grant or a member it reads changes, a
 counts by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts,
 `params` and `read` count by value.
 
-- **How p4 keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
+- **How Pi Roam keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
   shared by every reader: `answerCache` (`src/api/v1/web/answer-cache.ts`, the base's) builds a list's
   `{ kind: "ready", rows }` once per value the list tells, `held.ts` a `Held` once per reference, grant, read set and
   read values (`access.ts`). A hook composing several answers, or a component's own state, memoizes over them
@@ -696,9 +696,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   The bar is on the page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's
   own frame around its content (the coding app's rail) is `canvas` too, parted from the content by hairlines, as
   Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's ghost fills (the rail's selected row). A
-  band of tabs is a code editor's: on `surface`, its tab in use on the content's `canvas`, framed in the band holding
-  the focus: a `fill-selected` hairline along its top, `border-secondary` ones along its sides (except at the group's
-  edge; the sides in a band without the focus too where other tabs stand beside it).
+  band of tabs sits on `surface`. Each tab has a `border-secondary` hairline at its end, even when inactive or alone.
+  The group divider marks the start. The tab in use takes the content's `canvas`; only in the focused group does it
+  have a `fill-selected` top hairline.
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
@@ -738,7 +738,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   its content grows, by the main area's rules above (500 ms of quiet, the person's act or another scroll ends it). So
   draw the same tree at the same entry: a scroller whose ancestors' classes changed (a state class on a wrapper) or that
   sits among a varying number of like siblings is not found and starts at its start. Keep state in data attributes, not
-  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then. A
+  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then; one that follows its end itself (a transcript) marks itself `data-follows-end`, and is put at its end once and left to it (followed by the chrome as its content grows, a running turn would keep it restoring). A
   scroller in a sheet or a popup (a portal outside the main area) is not kept: Back closes it.
 - **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
   again (a virtual list's rows, estimated until drawn; rows loaded anew) carry `data-scroll-anchor="<a key stable for

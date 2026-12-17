@@ -1292,6 +1292,38 @@ const RESHAPED: Mutation[] = [
 		tests: [WORKSPACE_OBJECT],
 	},
 	{
+		rule: "target §8: a child's own access leaves out the viewer",
+		file: "src/things/world-views.ts",
+		find: 'if (row.role === "none" || row.partyKey === state.key) continue;',
+		replace: 'if (row.role === "none") continue;',
+		tests: [WORKSPACE_OBJECT],
+		fails: "Kid:false:2,Other:false:0,Secret:true:0",
+	},
+	{
+		rule: "target §8: a child's own access leaves out owners",
+		file: "src/things/world-views.ts",
+		find: '(row.party.kind === "person" && !this.#w.isOwner(row.party.person))',
+		replace: 'row.party.kind === "person"',
+		tests: [WORKSPACE_OBJECT],
+		fails: "Kid:false:2,Other:false:0,Secret:true:0",
+	},
+	{
+		rule: "target §8: a role row at a child tells its own access to every viewer of the level",
+		file: "src/things/world-views.ts",
+		find: "if (line !== undefined) this.#ownAccessOf(line, touch);\n\t\t}\n\t\tfor (const person of b.persons) {",
+		replace: "}\n\t\tfor (const person of b.persons) {",
+		tests: [WORKSPACE_OBJECT],
+		fails: "a row given at Other",
+	},
+	{
+		rule: "target §8: an owner flag given or taken tells the own access of the places with the person's rows",
+		file: "src/things/world-views.ts",
+		find: "for (const person of b.persons) {",
+		replace: "for (const person of [] as PersonId[]) {",
+		tests: [WORKSPACE_OBJECT],
+		fails: "Zed an owner",
+	},
+	{
 		rule: 'target §8: `Workspace { workspace: "" }` is Pi',
 		file: "src/things/world.ts",
 		find: 'return workspace === "" ? this.pi : workspace;',
@@ -4952,7 +4984,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the invite sheet says the agents' read was refused (page audit, M2b review)",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "\t\t\t\t<HoldError hold={agents} />\n",
+		find: "\t\t\t<HoldError hold={agents} />\n",
 		replace: "",
 		tests: [READ_STATES],
 		fails: "the invite preview's two reads, each in words",
@@ -8521,6 +8553,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a request past due at commit cannot make a thing",
 	},
 	{
+		rule: "Make suggestions must match the requested kind before storage",
+		file: "src/things/request-store.ts",
+		find: "const problem = checkValue(schema, prefill);",
+		replace: "const problem = undefined;",
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
 		rule: "Make requests keep the original target category after a reload",
 		file: "src/things/request-thing.ts",
 		find: 'if (target.category === "kind") {',
@@ -8711,6 +8751,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "The request type is unavailable.",
 	},
 	{
+		rule: "Approving a Role request for the same direct rung leaves the grant untouched",
+		file: "src/things/request-store.ts",
+		find: "\t\tif (current?.role === role) return;\n",
+		replace: "",
+		tests: ["test/things/request-role.test.ts"],
+		fails: "identical approval keeps the old grant and its author",
+	},
+	{
 		rule: "An exact replay retrieves the settled Role request instead of looking for a pending one",
 		file: "src/things/request-store.ts",
 		find: "if (match !== undefined) {\n\t\t\t\tconst { request, status } = await this.readSession(tx, session, match.request);",
@@ -8774,12 +8822,19 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "A request delivery rechecks retention after the bridge comes back",
 		file: "src/things/request-delivery.ts",
-		find: `					// The bridge can be absent until after retention purged the request.
-					if (!(await store.available(args, once))) return;
-`,
-		replace: "",
+		find: `					const delivery = await store.resolve(args, once);
+					if (delivery === undefined) return;`,
+		replace: "\t\t\t\t\tconst delivery = (await store.resolve(args, once)) ?? args.delivery;",
 		tests: ["test/things/request-session.test.ts"],
 		fails: "only the request retained when the bridge returns may be sent",
+	},
+	{
+		rule: "Legacy Question delivery jobs retire their answer-bearing records without a bridge",
+		file: "src/things/request-delivery.ts",
+		find: "\t\tfor (const { id } of blocked) await retired.abort(id, ctx);\n",
+		replace: "",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "no legacy copy remains without the bridge",
 	},
 	{
 		rule: "The actionable Inbox cursor requires another eligible row",
