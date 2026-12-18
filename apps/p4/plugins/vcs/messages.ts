@@ -79,5 +79,14 @@ export const messages = vcsPlugin.messages({
 		unreachable: "The machine can't be reached now.",
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Review tools",
+		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
+		toolsNote:
+			"Agents read the comments people leave in the Changes pane, comment on lines themselves, reply and resolve threads.",
+		toolsHidden: "Disabled here: agents here and below get no review tools.",
+		toolComments: "Read comments",
+		toolComment: "Comment on lines",
+		toolReply: "Reply to comments",
+		toolResolve: "Resolve threads",
+		toolResolveLine: "Also opens them again.",
 	},
 });

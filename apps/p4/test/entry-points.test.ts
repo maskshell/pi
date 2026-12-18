@@ -387,6 +387,7 @@ describe("the entry points", () => {
 			"LinkOpened",
 			"LocalExecutionEnv",
 			"LockedKeeps",
+			"Marked",
 			"McpAuthRequiredError",
 			"McpClient",
 			"McpConnectionClosedError",
@@ -464,6 +465,7 @@ describe("the entry points", () => {
 			"givesTo",
 			"hashToken",
 			"isJsonValue",
+			"isKeptRefusal",
 			"isLockRefusal",
 			"keepThingsFrom",
 			"keptEntry",
@@ -495,7 +497,9 @@ describe("the entry points", () => {
 			"radiusGateway",
 			"raiseAsServer",
 			"readPluginFile",
+			"readPluginFileAt",
 			"readShippedDoc",
+			"readShippedDocAt",
 			"remoteUploadsDir",
 			"runBlock",
 			"runsAll",
@@ -663,6 +667,7 @@ describe("the entry points", () => {
 			"HistoryIcon",
 			"HomeIcon",
 			"HowToVoteIcon",
+			"ImageIcon",
 			"InboxIcon",
 			"InfoIcon",
 			"InkEraserIcon",
@@ -684,6 +689,7 @@ describe("the entry points", () => {
 			"MoveUpIcon",
 			"NeurologyIcon",
 			"OpenInFullIcon",
+			"OpenInNewIcon",
 			"PersonAddIcon",
 			"PersonIcon",
 			"PersonRemoveIcon",
@@ -936,13 +942,14 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe, the places and things tools, the policy registry", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
 			"DESKTOP",
 			"PHONE",
 			"Place",
+			"PolicySnapshots",
 			"ROOT_CONVERSATION",
 			"SHOTS",
 			"TEST_MODEL_PROVIDER",
@@ -959,6 +966,7 @@ describe("the entry points", () => {
 			"owner",
 			"pageWorld",
 			"person",
+			"placesTools",
 			"pluginFacet",
 			"refused",
 			"runTool",

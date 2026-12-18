@@ -85,8 +85,8 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
 fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
 which sets the default only while none is set, so an owner's choice (Start app under This Pi in Preferences) is
-never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`: the page's apps,
-`chrome/switcher.ts`, `entriesOf`); the tiles leave out the app drawing the page.
+never replaced. Home draws two buttons, Coding and Craft an app. To list every app but the one drawing the page,
+a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome/switcher.ts`, `entriesOf`).
 
 ## Rules
 
@@ -191,7 +191,8 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
   (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden,
   while another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order
-  picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted: true`. Another app keeps its own grids the same way: a stored page slot of its own, a part
+  picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted: true`. A side entry
+  declaring `keepMounted` (`sidePart`, the Changes pane) is kept the same way, from its entry. Another app keeps its own grids the same way: a stored page slot of its own, a part
   per what it shows (read back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it,
   removing a part whose target it meets denied.
 
@@ -213,7 +214,7 @@ its `?app=` (nobody moved the page). The coding rail's rows follow the same rule
 
 ### Switching apps
 
-The title bar has no app switcher. An app is picked from the main area (home's tiles, `AppTiles`; `AppCannotShow`'s
+The title bar has no app switcher. An app is picked from the main area (`AppTiles`, as in `AppCannotShow`'s
 ways on), from ⌘K's Switch app (`pi.chrome.switch-app`: every listed app in plugin order, by its title and icon), and
 over a whole-page view from the corner button's menu (Home, the apps, the drawing one ✓). Each keeps the current path
 with `?app=` (at home, `/?app=<app>`), whatever Opens with says there: this place in that app; moves from there stay in

@@ -8,13 +8,18 @@
 // the server goes; locked on, the owner's switch is refused, the server's removal and its workspace's archive and
 // removal are refused, and removed with its workspace by server code both kept things are made again under their keys,
 // the switches kept on; held closed, no server is made and the plugin's sign-in source gives no address and no token,
-// until it is in force.
+// until it is in force; locked off with its server in an archived workspace, the refused removal leaves the server made,
+// the switch off. A lock coming in while the owner's switch-off removes the server (the removal held in a copy of the
+// plugin) keeps the server made and tells the owner why. A stop between two of the plugin's writes:
+// `mcp-sync-stops.test.ts`.
 
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import type { EventEmitter } from "node:events";
+import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
@@ -34,7 +39,7 @@ import { RadiusAccount, RadiusModels } from "../contract.ts";
 import { MCP_KEY, McpSync } from "../mcp-sync.ts";
 import { radiusPlugin } from "../plugin.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
-import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
+import { keptMcpIn, type McpInPi, mcpServersIn, type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
 let w: RadiusWorld;
 
@@ -49,13 +54,11 @@ afterEach(async () => {
 });
 
 /** An MCP server in Pi: its id and name. */
-type Server = { readonly thing: ThingId; readonly name: string };
+type Server = McpInPi;
 
 /** The MCP servers living in Pi. */
-async function servers(): Promise<readonly Server[]> {
-	const store = await thingsStore(w.t.host, context);
-	const here = await store.placesIn(w.pi, context);
-	return here.filter((place) => place.kind === McpServerKind.name).map(({ thing, name }) => ({ thing, name }));
+function servers(): Promise<readonly Server[]> {
+	return mcpServersIn(w.t.host, w.pi);
 }
 
 /** Waits until the MCP servers in Pi pass `done`. */
@@ -321,6 +324,79 @@ describe("the tools switch under device policy", () => {
 			"told it was deleted while locked on, the plugin clears its place and makes it again",
 		);
 		assert.deepEqual(await w.managing(async (account) => [account.tools.value, account.models.value]), [true, true]);
+	});
+
+	it("locked off with its server in an archived workspace, keeps the server made, its switch off", async () => {
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		const store = await thingsStore(w.t.host, context);
+		const area = await w.workspace(ids.session("area"));
+		await store.move({ workspace: area, from: w.pi, thing: made!.thing }, context);
+		await store.setArchived({ parent: w.pi, workspace: area, archived: true }, context);
+		// Turned off by the lock: the removal is refused (its place archived), so the place is made again, the switch
+		// as the lock keeps it.
+		await policy({ value: { tools: false }, lock: true });
+		await lockedOn(w.t.host, RadiusAccount.name, "the tools switch locked off");
+		await toolsReads(false, "turned off by the lock");
+		await eventually(
+			async () => keptMcpIn(w.t.dataDir),
+			(kept) => !kept.on && kept.place.kind === "made" && kept.place.thing === made!.thing,
+		);
+	});
+});
+
+describe("a lock coming in while the owner's switch-off removes the server", () => {
+	/** The built-in plugins. */
+	const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
+	/** The event that lets the held removal go on, on the process the server shares with the test. */
+	const HOLD = "p4-test-radius-removal";
+	const events: EventEmitter = process;
+	let admin: string;
+	let copy: string;
+
+	beforeEach(async () => {
+		// This describe's own world: a device policy folder of the test's own, and a copy of the built-in plugins whose
+		// Radius plugin holds each removal of its kept thing until the test lets it go on.
+		await w.close();
+		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		copy = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-built-in-")));
+		await cp(PLUGINS, copy, {
+			recursive: true,
+			filter: (source) => !relative(PLUGINS, source).split(sep).includes("test"),
+		});
+		const path = join(copy, "radius", "kept-thing.ts");
+		const source = await readFile(path, "utf8");
+		const removal = "await things.remove({ thing }, ctx);";
+		assert.equal(source.split(removal).length, 2, "one removal to hold");
+		await writeFile(
+			path,
+			source.replace(removal, `await new Promise((go) => process.once("${HOLD}", go)); ${removal}`),
+		);
+		w = await radiusWorld({ admin: { folder: admin }, builtIn: copy });
+	});
+
+	afterEach(async () => {
+		events.emit(HOLD);
+		await rm(admin, { recursive: true, force: true });
+		await rm(copy, { recursive: true, force: true });
+	});
+
+	it("keeps it made and tells the owner the lock kept it", async () => {
+		await w.signIn();
+		const [made] = await serversUntil((now) => now.length === 1);
+		const answer = refusal(setTools(false));
+		await eventually(
+			async () => events.listenerCount(HOLD),
+			(held) => held === 1,
+		);
+		assert.deepEqual(keptMcpIn(w.t.dataDir), { on: false, place: { kind: "going", thing: made!.thing } });
+		const lock = { kinds: { [RadiusAccount.name]: { value: { tools: true }, lock: true } } };
+		await writeFile(join(admin, "pi.json"), JSON.stringify(lock), { mode: 0o600 });
+		await lockedOn(w.t.host, RadiusAccount.name, "locked on before the removal");
+		events.emit(HOLD);
+		assert.equal(await answer, "policyKept", "the owner learns why turning tools off didn't remove the server");
+		assert.deepEqual(keptMcpIn(w.t.dataDir), { on: true, place: { kind: "made", thing: made!.thing } });
+		assert.deepEqual(await servers(), [made], "the server kept");
 	});
 });
 

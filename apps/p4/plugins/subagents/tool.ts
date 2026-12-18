@@ -299,7 +299,7 @@ async function spawn(call: Call) {
 	if (holder !== undefined && settings.conversations.get(holder)?.archived !== true)
 		throw invalid("args", `subagents: ${name} exists already: send to it`);
 	const fork = args.context === "fork";
-	// Where it works, resolved as session__edit resolves it (its machine left out: the caller's).
+	// Where it works, resolved as pi__sessions__session__configure resolves it (its machine left out: the caller's).
 	const place =
 		location === undefined || location === null
 			? undefined
@@ -599,7 +599,8 @@ async function configureAgent(call: Call) {
 	const configure = agentWith(call, "configure");
 	await chord(async (ctx) => {
 		if (args.model !== undefined) await configure.setModel({ conversation, model: args.model }, ctx);
-		// `null`: its own dropped (it follows its owner again); else resolved as session__edit resolves it.
+		// `null`: its own dropped (it follows its owner again); else resolved as
+		// pi__sessions__session__configure resolves it.
 		if (args.location !== undefined) {
 			const now = (await open(call).location(conversation, ctx)) ?? null;
 			const location =
@@ -678,7 +679,7 @@ type Offered = { readonly name: string; readonly about: string };
 
 /**
  * The tools the main agent may give (`subagent` it never gives: every subagent keeps it): its direct tools, code mode
- * (`codemode`, its own tool, when it has it) and its code-mode namespaces, one line each.
+ * (`codemode`, its own tool, when it has it) and, only with code mode, its code-mode namespaces, one line each.
  */
 async function offered(
 	api: ToolExecutionApi,
@@ -692,6 +693,8 @@ async function offered(
 		(name === CODEMODE_TOOL_NAME ? codemode : direct).push({ name, about: firstSentence(description) });
 	}
 	const namespaces = new Map<string, string>();
+	// Without code mode (switched off where the session is) no script calls a namespace's tools: none to give.
+	if (codemode.length === 0) return { direct, codemode, namespaces: [] };
 	const of = namespacesOf(agent.extensions);
 	for (const { name } of agent.callable) {
 		const namespace = of.get(name);

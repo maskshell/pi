@@ -138,7 +138,9 @@ changed) declares `keepMounted: true` among its `views`. A pane grid unmounts a 
 group (on a phone, another view) shows, and mounts it anew when it is back; a kept view is drawn hidden instead, as long
 as its pane is open, and comes back as it was (a hidden frame keeps its document). It costs what the view costs while
 hidden: its holds, its effects, its frame's document and scripts, per open pane. Leave it out for every other view:
-state worth keeping across a switch is a page slot or the view's piece of the address. A known limit: moving the pane to
+state worth keeping across a switch is a page slot or the view's piece of the address. A session's side entry declares
+it the same way (`sidePart`'s `keepMounted`) where drawing it again costs a round of reads (the Changes pane: the
+repository and its patches). A known limit: moving the pane to
 another group (a drag, a split's collapse) moves its element, and a browser reloads an iframe that moves, so a kept
 frame starts over then.
 
@@ -269,8 +271,9 @@ const action = useAction(held);
 <ErrorLine text={action.error} />
 ```
 
-- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 32
-  linger after each synchronous burst: one queued microtask releases the oldest still unused first, so a burst that
+- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 256
+  linger after each synchronous burst (a session's screen alone gives back a few dozen: room for several sessions
+  left within the linger): one queued microtask releases the oldest still unused first, so a burst that
   gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
   `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`). A call out on a reference (`useAction`'s) counts as a user
   until it settles (`HeldStore.keep`), so neither releases it.

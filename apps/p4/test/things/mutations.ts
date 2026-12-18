@@ -3582,9 +3582,9 @@ const MOVE: readonly Mutation[] = [
 	{
 		rule: "move and preview-move read the move's report under its own check",
 		file: "plugins/harness/move-tool.ts",
-		find: "\tconst preview = await ctx.get(MovePreview, { parent: parent.parent, workspace, to });\n\treturn { ...parent, report: taken(preview.report.value) };",
+		find: "\t\treturn { ...parent, report: taken(preview.report.value) };",
 		replace:
-			"\treturn { ...parent, report: taken({ things: [], unseenThings: 0, parties: [], unseenParties: 0, groupUses: { roles: 0, invites: 0 }, choices: [], archivedLeftOut: false }) };",
+			"\t\treturn { ...parent, report: taken({ things: [], unseenThings: 0, parties: [], unseenParties: 0, groupUses: { roles: 0, invites: 0 }, choices: [], archivedLeftOut: false }) };",
 		tests: [MOVE_TOOL],
 		fails: "the document at From is lost",
 	},
@@ -5761,8 +5761,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's agent is labelled by name only for a reader present in that session",
 		file: "src/things/labels.ts",
-		find: "return r.rules.presentAt(party.session, who) ? labelled(line) : UNNAMED;",
-		replace: "return labelled(line);",
+		find: "return rules.presentAt(line.workspace, who) ? { label: line.name, unnamed: false, sort: line.sort } : UNNAMED;",
+		replace: "return { label: line.name, unnamed: false, sort: line.sort };",
 		tests: ["test/things/picker.test.ts", "test/things/list-objects.test.ts"],
 	},
 	{
@@ -7448,8 +7448,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an agent is named only for a reader present in its session",
 		file: "src/things/labels.ts",
-		find: "return r.rules.presentAt(party.session, who) ? labelled(line) : UNNAMED;",
-		replace: "return labelled(line);",
+		find: "return rules.presentAt(line.workspace, who) ? { label: line.name, unnamed: false, sort: line.sort } : UNNAMED;",
+		replace: "return { label: line.name, unnamed: false, sort: line.sort };",
 		tests: ["test/things/list-objects.test.ts", "test/things/locate.test.ts"],
 	},
 	{
@@ -8992,6 +8992,23 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return request;",
 		tests: [POLICY_LOCKS],
 		fails: "an older request: fenced",
+	},
+	{
+		rule: "seed-bound-asks-access: binding a lock's seed drops the access memos (it comes down through quiet places)",
+		file: "src/things/policy-locks.ts",
+		find: "if (a === undefined || b === undefined || a.seed !== b.seed) {",
+		replace: "if (a === undefined || b === undefined) {",
+		tests: ["test/things/world.test.ts"],
+		fails: "the quiet project gives the seed, Edit withheld",
+	},
+	{
+		rule: "kinds-with-their-policy: the World answers a new registration under the policy installed with it",
+		file: "src/things/store.ts",
+		find: "\t\t\tconst change = ownersChanged ? policy.interfacesChanged() : policy.resolveAgain();\n\t\t\tlookup = undefined;\n\t\t\tworld?.kindsChanged();\n",
+		replace:
+			"\t\t\tlookup = undefined;\n\t\t\tworld?.kindsChanged();\n\t\t\tconst change = ownersChanged ? policy.interfacesChanged() : policy.resolveAgain();\n",
+		tests: ["test/things/world.test.ts"],
+		fails: "the quiet project gives the seed, Edit withheld",
 	},
 	{
 		rule: "a link to share waits for the Pi's public origin",

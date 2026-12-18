@@ -176,6 +176,9 @@ export {
 	startMcpSignIn,
 	waitForLoopbackSignIn,
 } from "@earendil-works/pi-mcp/oauth";
+// Marked, the Markdown reader the page's Markdown is built on, for server code reading Markdown's blocks as the page
+// does (the docs plugin's headings): a parser of its own (`new Marked()`) and its token shapes.
+export { Marked, type Tokens } from "marked";
 // `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the
 // response's status): a Radius machine's channel.
 export { WebSocket } from "ws";
@@ -213,8 +216,10 @@ export {
 	listPluginTopics,
 	type PluginFile,
 	type PluginLocation,
+	type PluginTextAt,
 	pluginTopicNames,
 	readPluginFile,
+	readPluginFileAt,
 	statPluginFile,
 	type TopicEntry,
 } from "../../plugin-files.ts";
@@ -226,7 +231,13 @@ export type { PluginSources, RequestRead, Submitted } from "../../plugin-sources
 export type { SourceChange } from "../../plugin-sources/publication.ts";
 export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 // The base's docs agents read (`pi:<topic>`), for the docs plugin.
-export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
+export {
+	readShippedDoc,
+	readShippedDocAt,
+	SHIPPED_DOCS,
+	type ShippedDoc,
+	statShippedDoc,
+} from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
 export type { Block } from "../../things/block.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
@@ -302,6 +313,7 @@ export {
 	bindsServer,
 	blockMessage,
 	checkLocks,
+	isKeptRefusal,
 	isLockRefusal,
 	type JudgedRow,
 	type LockedKeep,
@@ -630,8 +642,9 @@ export type WorkerPluginsReport =
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
 // config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
 // `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`; version 16: `startCheck` may answer
-// `policy` (a reader of the older union would take it for ready and restart into a refused start).
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 16 });
+// `policy` (a reader of the older union would take it for ready and restart into a refused start); version 17: a listed
+// source's `needs_p4` state says the p4 that runs (`runs`).
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 17 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

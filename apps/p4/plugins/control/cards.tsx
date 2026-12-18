@@ -2,10 +2,26 @@
 // Apply's, restart's, switch's, the plugin source changes' and the new plugin's `standalone`: each is something people
 // should see without opening the script that made it; reading the configuration, the plugins' list or the sources, and
 // a check, change nothing. A source change given one source names it, as the call's arguments give it. A call's row is
-// its line only (no item card: it made nothing to open); what it answered is its step's, in the steps view.
+// its line and an item card (`item`, Elanor's `FileCard`, as a shown thing's): what it acted on (the plugin changes,
+// the server, the plugins switched, the source, the new plugin), where it stands, and Plugins, the owner's Plugins
+// page; what it answered is its step's, in the steps view.
 
+import { FileCard, IconButton } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
-import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import {
+	homePath,
+	navigate,
+	OpenInFullIcon,
+	RestartAltIcon,
+	ShapesIcon,
+	UploadFileIcon,
+	useMessages,
+	useMessageText,
+} from "@earendil-works/p4/v1/web";
+import { PluginsApp } from "@earendil-works/p4/v1/web/chrome";
+import type { CardCall, ItemCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import type { ComponentType } from "react";
+import styles from "./cards.module.css";
 import { messages } from "./messages.ts";
 
 /** The apply's card: applying, applied, or failed with what failed. */
@@ -14,6 +30,7 @@ export const APPLY_CARD: ToolCard = {
 	running: () => ({ kind: "tool", verb: messages.message("cardApplying") }),
 	summary: (count) => ({ message: messages.message("cardApplies", count), count }),
 	standalone: true,
+	item: ({ call }) => <ApplyItem call={call} />,
 };
 
 /** The restart's card: restarting, restarted, or failed (refused, cut off, not restarted). */
@@ -22,6 +39,7 @@ export const RESTART_CARD: ToolCard = {
 	running: () => ({ kind: "tool", verb: messages.message("cardRestarting") }),
 	summary: (count) => ({ message: messages.message("cardRestarts", count), count }),
 	standalone: true,
+	item: ({ call }) => <RestartItem call={call} />,
 };
 
 /** The config tool's card: reading, read, or failed. */
@@ -37,6 +55,7 @@ export const SWITCH_CARD: ToolCard = {
 	running: (call) => ({ kind: "tool", verb: switchWords(call) }),
 	summary: (count) => ({ message: messages.message("cardSwitches", count), count }),
 	standalone: true,
+	item: ({ call }) => <SwitchItem call={call} />,
 };
 
 /** The list tool's card: listing, listed, or failed. */
@@ -86,8 +105,11 @@ type SourceWords = {
 	summary(count: number): MessageData;
 };
 
-/** A plugin source tool's card; `standalone` for one that changes what runs. */
-function sourceCard(words: SourceWords, standalone: boolean): ToolCard {
+/**
+ * A plugin source tool's card; `standalone` for one that changes what runs (`item`), its item card's word once done
+ * (none: the new plugin's folder).
+ */
+function sourceCard(words: SourceWords, item: false | { readonly done: MessageData | undefined }): ToolCard {
 	const { named } = words;
 	const running = (call: CardCall) => {
 		const source = sourceOf(call);
@@ -103,7 +125,12 @@ function sourceCard(words: SourceWords, standalone: boolean): ToolCard {
 		describe: (call) => ({ kind: "tool", verb: said(call) }),
 		running: (call) => ({ kind: "tool", verb: running(call) }),
 		summary: (count) => ({ message: words.summary(count), count }),
-		...(standalone ? { standalone: true } : {}),
+		...(item === false
+			? {}
+			: {
+					standalone: true,
+					item: ({ call }: { readonly call: ItemCall }) => <SourceItem call={call} done={item.done} />,
+				}),
 	};
 }
 
@@ -149,7 +176,7 @@ export const INSTALL_CARD = sourceCard(
 		failed: messages.message("cardInstallFailed"),
 		summary: (count) => messages.message("cardInstalls", count),
 	},
-	true,
+	{ done: messages.message("itemInstalled") },
 );
 
 /** A removal: removing, removed, or failed. */
@@ -164,7 +191,7 @@ export const REMOVE_CARD = sourceCard(
 		failed: messages.message("cardRemoveFailed"),
 		summary: (count) => messages.message("cardRemovals", count),
 	},
-	true,
+	{ done: messages.message("itemRemoved") },
 );
 
 /** An update: updating, updated, or failed. */
@@ -179,7 +206,7 @@ export const UPDATE_CARD = sourceCard(
 		failed: messages.message("cardUpdateFailed"),
 		summary: (count) => messages.message("cardUpdates", count),
 	},
-	true,
+	{ done: messages.message("itemUpdated") },
 );
 
 /** A retry: retrying, retried, or failed. */
@@ -194,7 +221,7 @@ export const RETRY_CARD = sourceCard(
 		failed: messages.message("cardRetryFailed"),
 		summary: (count) => messages.message("cardRetries", count),
 	},
-	true,
+	{ done: messages.message("itemRetried") },
 );
 
 /** A new plugin: making, made, or failed (refused, or made with an install that failed or isn't known). */
@@ -205,7 +232,7 @@ export const NEW_CARD = sourceCard(
 		failed: messages.message("cardMakeFailed"),
 		summary: (count) => messages.message("cardMakes", count),
 	},
-	true,
+	{ done: undefined },
 );
 
 /** A config read's words: reading, read, or failed. */
@@ -230,4 +257,104 @@ function restartWords(call: CardCall): MessageData {
 /** Whether a call ended in an error (a refusal, a failed apply) or was cut off. */
 function failed(call: CardCall): boolean {
 	return call.status === "error" || call.status === "interrupted" || call.status === "cancelled";
+}
+
+/**
+ * A control tool's item card: its icon, what it acted on (`title`), where that stands (`state`, else working on it while
+ * the call runs, its error once it failed) and Plugins, the owner's Plugins page.
+ */
+function ControlItem({
+	call,
+	icon: Icon,
+	title,
+	state,
+}: {
+	readonly call: ItemCall;
+	readonly icon: ComponentType;
+	readonly title: string;
+	readonly state: string;
+}) {
+	const { t } = useMessages(messages);
+	const description = failed(call)
+		? (firstLine(call.error ?? call.output) ?? t("itemFailed"))
+		: call.status === "done"
+			? state
+			: t("itemWorking");
+	return (
+		<FileCard.Root className={styles.card} data-control-item={call.name} data-status={call.status}>
+			<FileCard.Icon>
+				<Icon />
+			</FileCard.Icon>
+			{/* A press anywhere on the card opens the Plugins page, as on a shown thing's card. */}
+			<FileCard.Title render={<button onClick={() => navigate(PLUGINS_PAGE)} type="button" />}>
+				{title}
+			</FileCard.Title>
+			<FileCard.Description>{description}</FileCard.Description>
+			<FileCard.Actions>
+				<IconButton aria-label={t("itemPlugins")} hierarchy="tertiary" onClick={() => navigate(PLUGINS_PAGE)}>
+					<OpenInFullIcon />
+				</IconButton>
+			</FileCard.Actions>
+		</FileCard.Root>
+	);
+}
+
+/** The owner's Plugins page (the chrome's Plugins app). */
+const PLUGINS_PAGE = homePath([], PluginsApp);
+
+/** An apply's item: the plugin changes, applied. */
+function ApplyItem({ call }: { readonly call: ItemCall }) {
+	const { t } = useMessages(messages);
+	return <ControlItem call={call} icon={UploadFileIcon} title={t("itemPluginChanges")} state={t("itemApplied")} />;
+}
+
+/** A restart's item: the server, restarted. */
+function RestartItem({ call }: { readonly call: ItemCall }) {
+	const { t } = useMessages(messages);
+	return <ControlItem call={call} icon={RestartAltIcon} title={t("itemServer")} state={t("itemRestarted")} />;
+}
+
+/** A switch's item: the plugins it switched, on or off. */
+function SwitchItem({ call }: { readonly call: ItemCall }) {
+	const { t } = useMessages(messages);
+	const asked = switchOf(call);
+	return (
+		<ControlItem
+			call={call}
+			icon={ShapesIcon}
+			title={asked === undefined ? t("itemPlugins") : asked.plugins.join(", ")}
+			state={asked === undefined ? "" : t(asked.on ? "itemOn" : "itemOff")}
+		/>
+	);
+}
+
+/**
+ * A source change's item: its source (every one for a call whose whole arguments name none: an update of all; a
+ * source when its arguments were kept cut; a new plugin's name), and `done`.
+ */
+function SourceItem({ call, done }: { readonly call: ItemCall; readonly done: MessageData | undefined }) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const made = newOf(call);
+	return (
+		<ControlItem
+			call={call}
+			icon={ShapesIcon}
+			title={made?.name ?? sourceOf(call) ?? t(call.args.kind === "object" ? "itemAllSources" : "itemSource")}
+			state={done === undefined ? (made?.folder ?? "") : text(done)}
+		/>
+	);
+}
+
+/** A new plugin's name and folder, from its call's whole arguments; `undefined` from cut ones or another tool's. */
+function newOf(call: CardCall): { readonly name: string; readonly folder: string } | undefined {
+	if (call.args.kind !== "object") return undefined;
+	const { name, folder } = call.args.value;
+	// The arguments as the transcript keeps them: the model's request, which the tool checks, not the card.
+	return typeof name === "string" && typeof folder === "string" ? { name, folder } : undefined;
+}
+
+/** A text's first line that isn't empty; none for no text. */
+function firstLine(text: string | undefined): string | undefined {
+	return text?.split("\n").find((line) => line.trim() !== "");
 }
