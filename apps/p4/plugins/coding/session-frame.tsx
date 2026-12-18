@@ -23,6 +23,7 @@ import {
 	useHost,
 	useHostedRoute,
 	usePageSlot,
+	usePreHold,
 	useRegistry,
 	useWorkspace,
 	type ViewRoute,
@@ -40,6 +41,7 @@ import {
 	AttachDrop,
 	type OpenConversation,
 	OpenConversationProvider,
+	preHoldSessionComposer,
 	type Quote,
 	SessionCommands,
 	SessionComposer,
@@ -56,12 +58,11 @@ import { Areas, type StoredArea, TRANSCRIPT } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { SessionPinCommands } from "./commands.tsx";
-import type { SessionFrameProps } from "./contract.web.ts";
+import { type SessionFrameProps, SessionHere } from "./contract.web.ts";
 import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionTitle } from "./screen-title.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
-import { SessionHere } from "./session-here.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
 import { useShownThings } from "./shown-things.ts";
@@ -202,6 +203,11 @@ const FrameBody = memo(function FrameBody({
 	// The same reference the transcript and the composer hold (`useHeld`), reading nothing: Send gives the composer, so
 	// the Quote.
 	const feed = useHeld(AgentConversation, main === undefined ? undefined : { session, conversation: main }, NO_READ);
+	// The composer mounts once the feed's Send is known, a round trip later: what it reads first is asked for now.
+	const preHold = usePreHold();
+	useEffect(() => {
+		if (main !== undefined) preHoldSessionComposer(preHold, session, main);
+	}, [preHold, session, main]);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	// The dock's line waits for the conversation as the transcript and the composer do: no chips over a loading frame.
 	const loading = main === undefined || feed.kind === "loading";
