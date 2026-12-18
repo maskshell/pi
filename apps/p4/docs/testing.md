@@ -255,7 +255,8 @@ the store itself.
 **Switching plugins in a test**: a test turns a plugin off or on as the owner's surfaces do, through the server's one
 change queue: `(await t.host.registry(ServerRuntime, ctx)).value.plugins.change({ kind: "switch", request: { plugins:
 ["acme.x"], on: false } }, ctx)` answers `refused`, `delivered` or `owed` (`test/plugin-changes.test.ts`, "switches on
-p4's server"); the owner's `ControlPlugins.switch` adds each plugin's state after (`plugins/control/test/switches.test.ts`).
+Pi Roam's server"); the owner's `ControlPlugins.switch` adds each plugin's state after
+(`plugins/control/test/switches.test.ts`).
 A plugin off from the start goes into the Pi's `pi.json` before the server starts (`{ "plugins": { "off": ["acme.x"] }
 }` in `t.dataDir`), or `leaveOut` drops a built-in's folder altogether. `test/optional-off.test.ts` keeps every optional
 built-in removable: each left out, and each switched off with `others: "leave"`, the owner's page still draws the shell,
@@ -541,7 +542,7 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   that doesn't clean up show in the case, and a case that fails under it has its bug in the component, fixed there;
   under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as the page's, and its page holds: a
   page test drawing a tool step's code or a transcript loads Shiki and its grammars in jsdom; `rendered` counts commits,
-  so a render counts once), `screen` (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters:
+  so a render counts once), `screen` (Testing Library's queries over the page), `user` (`user-event`; each action waits for a check phase first, so React's effects of a commit its scheduler deferred under load have run: a just-drawn element has its listeners), `behavior` (the setters:
   `setFacts`, `setMark`, `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in,
   out of the things list, bare in the management listing), `setMakes` (what the person may make at a place; it and a seed's `makes` sorted as the server sorts them), `rename`,
   `addChild`, `removeChild`, `setThings` (marks given

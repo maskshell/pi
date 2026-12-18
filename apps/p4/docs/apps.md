@@ -131,7 +131,7 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
 - **Desktop and phone.** From 48rem the rail is a sidebar (Elanor's `Sidebar`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
-  sidebar's control (`Sidebar.Trigger`), at the start of the rail's foot, collapses it to a narrow rail and opens it
+  sidebar's control (`Sidebar.Trigger`) in the rail's foot collapses it to a narrow rail and opens it
   again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
   Inbox, ⚙ and Expand, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
   wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
@@ -142,9 +142,9 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   either while the row is hovered, focused or its menu is open, no box kept for a mark a row hasn't, so the marks and the
   times all end at the rows' edge; on a phone ⋯ after the cell; a failed session's menu starts with its failure, as ⋯
   covers its mark on a hover), a level nesting one icon and its gap (28 px), so a
-  place's sessions, folders and things start under its name, its lead 22 px and its end 16 px from the rail's edges
-  (Elanor's sidebar inset and a row's padding, wider at its start). No lines divide the rail. The gap between Pinned
-  and the tree is 12 px, as is the gap between Archive and Global (`coding/rail.module.css`).
+  place's sessions, folders and things start under its name. On desktop, root rows leave 22 px at the start and 16 px
+  at the end. In the phone drawer they leave 16 px on both sides (8 px inset and 8 px row padding). No lines divide
+  the rail. The gap between Pinned and the tree is 12 px, as is the gap between Archive and Global (`coding/rail.module.css`).
 
   An open place with no rows shows a note, as does the empty Archive. A place with no sessions or places says
   "Nothing here yet". With things on, the note appears only if there are no things either. The tree leaves out
@@ -157,13 +157,15 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
   things switch: a window's width is the device's). A phone has no collapse: the drawer is already out of the way,
   behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row).
-- **The rail's foot** (`coding/rail-foot.tsx`) shows Collapse, Things and Settings on an expanded desktop and
-  Things and Settings in the phone drawer. The person is the chrome's account in the title bar, as in every app.
+- **The rail's foot** (`coding/rail-foot.tsx`) keeps a decorative monochrome Pi mark at the bottom left. Collapse
+  sits to its right on an expanded desktop, Expand above it in the compact rail. Things and Settings sit at the
+  right on an expanded desktop and in the phone drawer. As in every app, the account is in the title bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row below the toolbar, before Pinned and Places. It remains
+- **Inbox** (`coding/rail-inbox.tsx`) is a full-width row after the root's sessions and places, directly above
+  Archive in the expanded sidebar and the phone drawer. Both labels use the session names' type (14 px). Inbox stays
   available when the reader cannot create sessions. The row and the compact sidebar icon share the frame's
   `useInbox(person)` through a Coding context. The blue badge hides at zero and shows `99+` above 99.
   The accessible name gives the exact count.
@@ -373,6 +375,15 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test -- plugins/coding/test/rail-view.test.ts --name "draws every state"` (in
   `apps/p4`).
 
+### Renaming in the rail
+
+On a desktop, choose **Rename** from a row's menu to edit its name without opening it. To open it too,
+double-click its link: the first click opens it at once, the second selects its name for editing if the menu
+offers Rename. For a place that opens in another app, use the menu. On a phone, Rename edits the sheet's title.
+
+Enter or leaving the field saves a changed name. Escape cancels. A refusal leaves the draft in the field and
+says why below it.
+
 ### Searching sessions and messages from the rail
 
 Choose the magnifying glass between **+ New** and ⋯ in the Coding sidebar or phone drawer. The focused search field
@@ -423,7 +434,8 @@ starts with the requested workspace and role, even if you previously picked a br
 
 - **A group of your own:** contribute `{ id, title?, order, section }` to `CodingRailSections`. The coding plugin
   gives Inbox (`pi.coding.inbox`) order 4, Pinned (`pi.coding.pinned-section`) order 10 and Places
-  (`pi.coding.places`) order 50. Order 2 is reserved for Search. Your `section` gets
+  (`pi.coding.places`) order 50. Order 2 is reserved for Search. The default `RailView` draws Inbox inside Places
+  just before Archive; a replacement rail gets the two sections separately in registry order. Your `section` gets
   `{ root, model }` and holds what it draws. The rail stays mounted for the app's life, so the holds stay even with
   the phone drawer closed. Draw rows through `RailRowView` so they open and have the menu.
 
@@ -439,8 +451,11 @@ starts with the requested workspace and role, even if you previously picked a br
   Pin or Unpin comes first in a present session's menu, and only when the list is ready. In the coding app's
   session frame, ⌘K offers the same action as **Pin session** or **Unpin session**, even with the sidebar
   collapsed or the phone drawer closed. A `SessionFrame` placed by another app offers neither.
-- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions? }` (the first in plugin order
-  wins a kind). A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
+- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions?, prehold? }` (the first in
+  plugin order wins a kind). `prehold(row, preHold)` runs on a press of a row's link, before its click: what the
+  screen it opens holds first, asked for while the page still locates the address (the rail holds the row's `Locate`
+  itself, `preHoldLocate`); the session kind's holds the session's workspace with its row facts and its main
+  conversation, so a switch draws the transcript after one round trip. A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
   the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any

@@ -11,6 +11,7 @@ import { type SessionId, uuidv7 } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import {
 	CallSplitIcon,
+	ChevronLeftIcon,
 	ChevronRightIcon,
 	ErrorLine,
 	ExpandMoreIcon,
@@ -359,8 +360,10 @@ function Summary({ changed }: { readonly changed: ChangedFiles }) {
 	return (
 		<span className={styles.summary}>
 			<Text>{t("filesChanged", count)}</Text>
-			<span className={styles.added}>{`+${additions}`}</span>
-			<span className={styles.removed}>{`−${deletions}`}</span>
+			<span className={styles.counts}>
+				<span className={styles.added}>{`+${additions}`}</span>
+				<span className={styles.removed}>{`−${deletions}`}</span>
+			</span>
 		</span>
 	);
 }
@@ -453,6 +456,7 @@ function Diffs({
 							data-vcs-all-files=""
 							density="compact"
 							hierarchy="tertiary"
+							iconStart={<ChevronLeftIcon />}
 							onClick={onAll}
 						>
 							{t("allFiles")}
@@ -517,7 +521,8 @@ function Head({
 					<CallSplitIcon />
 				</span>
 				<Text className={styles.branch} data-vcs-branch="">
-					{stack.base === null ? branch : t("branchOnBase", branch, stack.base.name)}
+					<span title={branch}>{branch}</span>
+					{stack.base === null ? null : <span title={stack.base.name}>{t("branchBase", stack.base.name)}</span>}
 				</Text>
 				<div className={styles.headTools}>
 					<SegmentedControl.Root<Layout>
@@ -550,9 +555,26 @@ function Head({
 							</Tooltip.Root>
 						))}
 					</SegmentedControl.Root>
-					<IconButton aria-label={t("refresh")} data-vcs-refresh="" hierarchy="tertiary" onClick={onRefresh}>
-						<RefreshIcon />
-					</IconButton>
+					<Tooltip.Root>
+						<Tooltip.Trigger
+							render={
+								<IconButton
+									aria-label={t("refresh")}
+									className={styles.refresh}
+									data-vcs-refresh=""
+									hierarchy="tertiary"
+									onClick={onRefresh}
+								/>
+							}
+						>
+							<RefreshIcon />
+						</Tooltip.Trigger>
+						<Tooltip.Portal>
+							<Tooltip.Positioner>
+								<Tooltip.Popup>{t("refresh")}</Tooltip.Popup>
+							</Tooltip.Positioner>
+						</Tooltip.Portal>
+					</Tooltip.Root>
 				</div>
 			</div>
 			{stack.base === null ? <Text className={styles.note}>{t("noBase")}</Text> : null}
@@ -560,7 +582,9 @@ function Head({
 				<div className={styles.sendLine}>
 					<Text className={styles.note}>{t("sendHint")}</Text>
 					<Button
+						className={styles.send}
 						data-vcs-send={drafts}
+						density="compact"
 						disabled={action.pending}
 						onClick={() => void action.run((ctx) => review.send({ requestId: uuidv7() }, ctx))}
 					>
