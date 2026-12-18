@@ -10,7 +10,7 @@ import { ChatEntry } from "@earendil-works/p4/v1/sessions";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { listedCalls } from "./cards.ts";
-import { answerOf, contentOf, entryTime, textOf } from "./content.ts";
+import { answerOf, entryTime } from "./content.ts";
 import type { NestedCall } from "./contract.web.ts";
 import { type Detail, groupsNotes } from "./detail.ts";
 import { type LiveSlices, showsQueuedInput } from "./live-store.ts";
@@ -60,9 +60,9 @@ export function thoughtId(at: number): string {
 
 /** Where calls' results for the reader show, by their cards (`resultPlacement`, `cards.ts`). */
 export type ResultPlacement = {
-	/** Where `call`'s result shows (its card's `hasResult`): after its turn's answer, in place, or nowhere. */
-	readonly of: (call: CallRef) => "after" | "inline" | false;
-	/** Settled script `call`'s calls whose results show after its turn's answer, in order, as their cards get them. */
+	/** Whether `call`'s result shows, in place (its card's `hasResult`). */
+	readonly of: (call: CallRef) => boolean;
+	/** Settled script `call`'s calls whose results show at its place, in order, as their cards get them. */
 	readonly nested: (call: CallRef) => readonly NestedCall[];
 };
 
@@ -124,28 +124,13 @@ export type Row =
 			readonly open: boolean;
 			readonly answeredAt: EpochMs | undefined;
 	  }
-	/**
-	 * What calls made for the reader, their cards' results one below the other: after the answer (a settled script's
-	 * calls' too, at its place), or one call's in place.
-	 */
-	| {
-			readonly kind: "results";
-			readonly key: string;
-			readonly results: readonly ResultRef[];
-			readonly placed: "after" | "inline";
-	  }
+	/** What calls made for the reader, in place: one call's result, or a settled script's calls', one below the other. */
+	| { readonly kind: "results"; readonly key: string; readonly results: readonly ResultRef[] }
 	/** A settled script's call of a `standalone` tool (`toolCall`, its call id), right after the script's activity. */
 	| { readonly kind: "nested"; readonly key: string; readonly call: CallRef; readonly toolCall: string }
 	/** Another plugin's entry kind, drawn by its renderer (or its model message). */
 	| { readonly kind: "entry"; readonly key: string; readonly entry: EntryRecord }
-	| {
-			readonly kind: "marker";
-			readonly key: string;
-			readonly entry: EntryRecord;
-			readonly marks: MarkerKind;
-			/** A handoff's note, from the reset entry's message. */
-			readonly handoffText?: string;
-	  }
+	| { readonly kind: "marker"; readonly key: string; readonly entry: EntryRecord; readonly marks: MarkerKind }
 	/** An answer that failed: its error, as a notice. */
 	| { readonly kind: "failed"; readonly key: string; readonly entry: EntryRecord };
 
@@ -331,13 +316,8 @@ export function committedRows(
 			case KNOWN.reset: {
 				activity.flush();
 				const key = `m:${entry.id}`;
-				rows.push(
-					cache.row(key, [entry], () =>
-						entry.model === undefined
-							? { kind: "marker", key, entry, marks: "reset" }
-							: { kind: "marker", key, entry, marks: "handoff", handoffText: textOf(contentOf(entry)) },
-					),
-				);
+				const marks = entry.model === undefined ? "reset" : "handoff";
+				rows.push(cache.row(key, [entry], () => ({ kind: "marker", key, entry, marks })));
 				break;
 			}
 			default: {
@@ -453,8 +433,6 @@ class Activity {
 	readonly #placement: ResultPlacement;
 	readonly #detail: Detail;
 	#steps: Step[] = [];
-	/** The turn's results that show after its answer, in order. */
-	#after: ResultRef[] = [];
 	/** What the row's cache compares: each step's call or entry. */
 	#inputs: (CallRef | EntryRecord)[] = [];
 	#answeredAt: EpochMs | undefined;
@@ -499,14 +477,17 @@ class Activity {
 			this.#steps.push({ kind: "call", call });
 			this.#inputs.push(call);
 		}
-		const placed = call.kind === "call" ? this.#placement.of(call) : false;
-		if (placed === "after" || (placed === "inline" && this.#detail === 1)) this.#after.push({ kind: "call", call });
-		else if (placed === "inline") {
+		if (call.kind === "call" && this.#placement.of(call)) {
 			this.flush();
-			this.#results(`r:${call.toolCall}`, [{ kind: "call", call }], "inline");
+			this.#results(`r:${call.toolCall}`, [{ kind: "call", call }]);
 		}
-		if (call.kind === "call") {
-			for (const nested of this.#placement.nested(call)) this.#after.push({ kind: "nested", call, nested });
+		const nested = call.kind === "call" ? this.#placement.nested(call) : [];
+		if (nested.length > 0) {
+			this.flush();
+			this.#results(
+				`rn:${call.toolCall}`,
+				nested.map((each) => ({ kind: "nested", call, nested: each })),
+			);
 		}
 		const shown = this.#shownCalls(call);
 		if (shown.length === 0) return;
@@ -550,23 +531,20 @@ class Activity {
 		this.#inputs.push(entry);
 	}
 
-	/** Ends the turn: its run, then the results its calls made for the reader, keyed after the row before them. */
+	/** Ends the turn: its run. */
 	endTurn(): void {
 		this.flush();
-		const results = this.#after;
-		this.#after = [];
-		if (results.length > 0) this.#results(`r:${this.#rows.at(-1)!.key}`, results, "after");
 	}
 
 	/**
-	 * A results row of `results` keyed `key`, placed after the answer or in place; the same row while each result's call
-	 * (and a script's call's id) is.
+	 * A results row of `results` keyed `key`, in place; the same row while each result's call (and a script's call's id)
+	 * is.
 	 */
-	#results(key: string, results: readonly ResultRef[], placed: "after" | "inline"): void {
+	#results(key: string, results: readonly ResultRef[]): void {
 		const inputs = results.flatMap((result) =>
 			result.kind === "call" ? [result.call] : [result.call, result.nested.toolCall],
 		);
-		this.#rows.push(this.#cache.row(key, inputs, () => ({ kind: "results", key, results, placed })));
+		this.#rows.push(this.#cache.row(key, inputs, () => ({ kind: "results", key, results })));
 	}
 
 	/** Ends the run: its row, keyed after the row before it. */
@@ -656,8 +634,8 @@ export function goingIndex(rows: readonly Row[]): number {
 
 /** Whether `row` is a call's result shown in place while the call runs (no result committed yet). */
 function runningInPlace(row: Row): boolean {
-	// A row in place holds one call's own result.
-	return row.kind === "results" && row.placed === "inline" && row.results[0]?.call.result === undefined;
+	// A results row holds one call's own result, or a settled script's calls'.
+	return row.kind === "results" && row.results[0]?.call.result === undefined;
 }
 
 /**

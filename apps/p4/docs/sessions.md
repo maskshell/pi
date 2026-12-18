@@ -325,8 +325,8 @@ being written stays plain to avoid running the highlighter on each delta. A clos
 block settles; if the answer ends without a closing fence, the last line can remain plain. An answer of only thinking
 has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
 (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
-A handoff shows the note from Durable's `pi.reset` entry below the marker, as selectable text with its line breaks.
-An empty reset shows only its marker (`rows/marker-row.tsx`).
+A `pi.reset` entry with a model message marks “Context handed off”, one without it “New context”
+(`rows/marker-row.tsx`). Neither a handoff note nor a compaction summary appears in the transcript: both are for the model.
 A picture in a message or a call's result opens the transcript's picture viewer (Elanor's `ImageViewer`,
 `picture-viewer.tsx`; one per transcript and per steps view, outside the rows) as a sheet, so Back closes it; it steps
 through that message's or result's pictures, also those its grid counts instead of showing. A picture whose bytes
@@ -393,9 +393,10 @@ edge the to-end button, an Elanor `IconButton` (secondary, "Scroll to the end"),
 in and out (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while
 the reader scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it,
 in `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a
-press and a release once there. Rows changing above the reader keep the first visible row in place: the browser's
-anchor, else by hand (Safari, and Chromium at the first pixel, where it keeps none). By hand, a correction is a
-transform while a finger is down or a wheel's scroll goes on (its momentum too), written to the position at rest: Safari
+press and a release once there. Rows changing above the reader keep the first visible row in place, by the list's own hand in every browser
+(`overflow-anchor: none`: Chromium's anchoring keeps no row after a jump into rows not drawn yet). Under the reader's
+gesture (a finger or the mouse down, a fling's, wheel's or key's scroll still going), a correction is a transform of the
+rows, written to the position once the scroll settles, or at once near the edge it would push the rows past: Safari
 scrolls on its own thread, and a position written meanwhile is undone by the scroll's next step. The first row (the edge)
 is never the anchor: it stays first as an earlier page arrives below it, and a reader kept by it at the top would be
 carried page by page to the conversation's start.

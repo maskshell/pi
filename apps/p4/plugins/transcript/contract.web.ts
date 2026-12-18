@@ -528,11 +528,10 @@ export type ToolCard = {
 	/** "Wrote 2 notes". */
 	summary?(count: number): { message: MessageData; count: number };
 	/**
-	 * Whether the call made something for the reader, shown by `Result`, and where: after its turn's answer (a file
-	 * written, an artifact), or in place, right after the call (the run's line splits around it); `false` or left out:
-	 * nothing.
+	 * Whether the call made something for the reader, shown by `Result` in place, right after the call (the run's line
+	 * splits around it); left out: whenever the card has a `Result`. Nothing shows after a turn's answer.
 	 */
-	hasResult?(call: ToolCall): "after" | "inline" | false;
+	hasResult?(call: ToolCall): boolean;
 	result?: ComponentType<{ call: ToolCall; inline: boolean }>;
 	/**
 	 * What the call was given, as code, in its step in the steps view (a command, a script, a file's new content);
@@ -554,9 +553,10 @@ export type ToolCard = {
 	/** When a script calls it. */
 	callDetail?: ComponentType<{ call: NestedCall }>;
 	/**
-	 * Its calls also show as rows of their own: a script's call right after the script's card (besides its place in the
-	 * script's detail), drawn by `CallDetail` (else its words); a top-level call outside its turn's activity row, as an
-	 * opened activity draws it. For a call people should see without opening anything.
+	 * Its calls also show as rows of their own, for a call people should see without opening anything: a script's call
+	 * right after the script's card (besides its place in the script's detail), a top-level call outside its turn's
+	 * activity row. Each is the call's line as the steps view shows it, and below it what the call made, an item card:
+	 * `CallDetail` for a script's call, `Result` for a top-level one (none: the line only).
 	 */
 	standalone?: true;
 	/**
