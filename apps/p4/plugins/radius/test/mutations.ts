@@ -128,6 +128,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "✖ locked off with its server in an archived workspace, keeps the server made, its switch off",
 	},
 	{
+		rule: "an owner's write of a kept thing's switch and its pass are one job",
+		file: `${R}/kept-thing.ts`,
+		find: "\t\t\tawait inLine(async () => {\n\t\t\t\tawait write({ on }, ctx);\n\t\t\t\tawait follow(ctx);\n\t\t\t});",
+		replace: "\t\t\tawait write({ on }, ctx);\n\t\t\tawait inLine(() => follow(ctx));",
+		tests: MCP,
+		fails: "the owner learns the lock kept it",
+	},
+	{
 		rule: "a kept thing's pass nobody waits for reports no removal a lock refused",
 		file: `${R}/kept-thing.ts`,
 		find: "if (ctx.abortSignal?.aborted !== true && !isKeptRefusal(error)) reportError(failed, error, ctx);",
@@ -138,7 +146,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a kept thing a restriction refused is made once device policy's part for its kind changes",
 		file: `${R}/kept-thing.ts`,
-		find: "return changed ? passFor(ctx) : undefined;",
+		find: "return changed ? retryMake(ctx) : undefined;",
 		replace: "return undefined;",
 		tests: STOPS,
 		fails: "✖ locked on, makes the server a restriction refused at the next start once the restriction lifts",
@@ -146,7 +154,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a kept thing's switch write is refused while device policy locks it",
 		file: `${R}/kept-thing.ts`,
-		find: "\t\t\ttx.check(() => lock(field, from, to));",
+		find: "\t\t\ttx.check(() => lock(field, from, to, ctx));",
 		replace: "",
 		tests: [`${R}/test/mcp-sync.test.ts`],
 		fails: "the owner's switch refused while locked",
