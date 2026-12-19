@@ -43,6 +43,7 @@ import {
 import type { JsonValue } from "@earendil-works/chord/json";
 import {
 	type AppApi,
+	CodeCache,
 	createPlugins,
 	discoverPlugins,
 	type FacetCache,
@@ -85,6 +86,7 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import * as v1worker from "@earendil-works/p4/v1/worker";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
@@ -544,7 +546,11 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
 					...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
-					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS),
+					// The API modules answer their names (bundling `/v1/server` to read them took about 260 ms, `/v1/worker` about
+					// 180 ms at the first worker start); `/v1/worker` is loaded for this alone (about 8 MB, once).
+					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS, NAMED_MODULES),
+					// The facets' compiled code, the workers' too (their start names this folder).
+					codeCache: new CodeCache(join(dirs.cache, "v8")),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,
@@ -1069,6 +1075,12 @@ async function answer(request: unknown, answering: Answering, context: Context):
 
 /** The API's modules the server evaluates its plugins' server facets with: this process's instances, by specifier. */
 export const SERVER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4/v1/server": v1server };
+
+/**
+ * The Node host packages whose names the server's plugin builds read from the module itself: the server's and the
+ * workers'.
+ */
+const NAMED_MODULES = { ...SERVER_MODULES, "@earendil-works/p4/v1/worker": v1worker };
 
 /**
  * Whether a page's token still signs it in (asked before it reconnects; the desktop apps and pages loaded before the

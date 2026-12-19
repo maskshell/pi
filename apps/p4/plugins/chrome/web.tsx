@@ -21,6 +21,7 @@ import { ChromeCommandsHold, chromeCommands } from "./commands.tsx";
 import {
 	AppTiles,
 	HostKeepsSignIn,
+	HostNeedsSeparateBar,
 	HostPhoneRail,
 	MeModalRoute,
 	meRoute,
@@ -28,6 +29,7 @@ import {
 	PluginsApp,
 	TitleBarItem,
 	TitleBarTitle,
+	TitleBarView,
 } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
@@ -46,13 +48,16 @@ import { SettingValueRow } from "./setting-row.tsx";
 import { TextBigger, TextReset, TextSizeHold, TextSmaller } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
 import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
+import { TitleBarViewImpl } from "./title-bar-view.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(HostKeepsSignIn, { compose: (table) => table.some((entry) => entry.value) });
+	host.serve(HostNeedsSeparateBar, { compose: (table) => table.some((entry) => entry.value) });
 	host.serve(HostPhoneRail, { compose: (table) => table[0]?.value ?? null });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
 		componentOf(TitleBarItem, TitleBarItemPart),
+		componentOf(TitleBarView, TitleBarViewImpl),
 		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(PersonInitial, PersonInitialPart),
