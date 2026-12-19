@@ -172,8 +172,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row). In the shared phone
   bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
   The button goes before the host's switcher.
-- **The rail's foot** (`coding/rail-foot.tsx`) keeps a decorative monochrome Pi mark at the bottom left. Collapse
-  sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass
+- **The rail's foot** (`coding/rail-foot.tsx`) keeps a monochrome Pi mark at the bottom left, a link to Home (`/`,
+  tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass
   beside the mark opens the command menu. Things and Settings sit at the right on an expanded desktop and in the
   phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account
   sits at the end of the bar.
@@ -439,7 +439,8 @@ Disabled here); it then applies, and Override here starts from it.
 
 **The coding app's settings are extended through kinds, not sections.** A plugin's setting is a thing kind with a
 Settings part: it shows on a place's face like any other (recipes.md, "I want my plugin's settings on a place's
-Settings face"). Install-wide settings use `PiSettings` in This Pi, or in Pi's Things section with `section: "things"`.
+Settings face"). Install-wide settings use `PiSettings` in This Pi (`slot: "this-pi"`), or in Pi's Things section
+(`slot: "things"`).
 
 ### Built so the look can change
 
@@ -488,7 +489,7 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   (`/v1/web/coding`), over a plain `RailFootModel` the frame gathers (`coding/rail-foot.tsx`): `frame` (the sidebar,
   `collapsed`; or the drawer and its `close`), `settings` (Pi's Settings: `pressed` while Global settings show,
   `toggle`; `undefined` for a reader not present at Pi) and `things` (the rail's things switch, `on` and `set`). The
-  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark, Collapse (Elanor's `Sidebar.Trigger`) on a desktop or the
+  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark (a link to Home), Collapse (Elanor's `Sidebar.Trigger`) on a desktop or the
   command menu's button (`CommandMenuButton`, `/v1/web/commands`, pressed with the drawer's `close`) on a phone, the
   things switch and ⚙, and in the collapsed sidebar ⚙ over Expand. A replacement draws what it wants of the model, those
   two controls with it where it wants them:
@@ -579,16 +580,17 @@ starts with the requested workspace and role, even if you previously picked a br
 
 ### The rail's extension points
 
-`CodingRailSections` accepts header controls and groups. Both get `{ root, model }` and hold what they draw.
-The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
+`CodingRailSections` accepts header controls and groups, each an entry of a place registry
+([page.md](page.md), "Extending the page: three mechanisms"): `{ slot, part, order, component }`, its `component` getting `{ root, model }`
+and holding what it draws. The default rail draws each slot by `order`, with ties in plugin order. A replacement `RailView` receives the
 full ordered list in `model.sections`. The rail stays mounted even when the phone drawer closes.
 
-- **A header control** uses `{ id, slot: "header", order, section }`. Render an Elanor `IconButton` with
+- **A header control** uses `{ slot: "header", part, order, component }`. Render an Elanor `IconButton` with
   its default compact density and a localized `aria-label`. Search (`pi.coding.search`) has order 2 and Inbox
   (`pi.coding.inbox`) has order 4. Order 3 places your button between them. The rail supplies alignment and
   click and touch targets. Opening Search leaves **+ New** available until the reader enters a query. The Search
   trigger only draws in the default rail, which owns the field and the results.
-- **A group** uses `{ id, title?, order, section }`. The default slot is `"body"`, below **+ New**. Pinned
+- **A group** uses `{ slot: "body", part, order, component, title? }`, below **+ New**. Pinned
   (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
   `RailRowView` so they open and have the menu.
 

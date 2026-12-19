@@ -4,13 +4,23 @@ Every place a plugin changes Pi Roam's pages from the outside: the component tok
 to, and the hooks that hand it a part's model. One index across the base and the built-in plugins, each entry with its
 import path and where its rules live; the recipes at the end put several together.
 
-## The two mechanisms
+## The three mechanisms
+
+[page.md](page.md), "Extending the page: three mechanisms", has the rule and when to use which. In short:
+
+| Mechanism | Who decides when it shows | What it sees |
+| --- | --- | --- |
+| Replace a token | the page, wherever it draws the token | the token's props: a model, or the finished pieces and `BuiltIn` |
+| Add at a place | the place's owner, drawing every entry of the slot | the props its slot gives |
+| Declare in place | your component, while it is mounted | your own context |
 
 **Replace a token.** A component token (`plugin(...).component<Props>(short)`) is drawn wherever the page uses it,
 by the implementation the `Components` registry resolves. A plugin's implementation with `replaces: true` wins over the
 built-in one, whatever its place in plugin order (the first declared replacement in plugin order wins among several);
 without `replaces`, a second implementation is reported and the first kept. The replacement gets the token's props,
-nothing else: a model to draw, and where the token says so, the built-in view to fall back on (`BuiltIn`).
+nothing else: a model to draw (`RailFootView`, `PaneTab`, `SessionStripView`), or the finished pieces and the
+built-in view to hand them to (`BuiltIn`: `TitleBarView`, `CodingScreenTitle`, `ComposerFooterView`), or both
+(`AnswerFoot`).
 
 ```tsx
 import { defineFacet } from "@earendil-works/p4/v1";
@@ -22,10 +32,19 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-**Add to a registry.** A registry (or the helper that contributes to it: `toolCard`, `composerPart`, `fileViewer`, …)
-takes each facet's entries, composed in plugin order: `self.contribute(Registry, [entry])`. Rules on both:
-[page.md](page.md) (tokens, `Components`), [apps.md](apps.md) (the coding app's), target-api §18 (every component),
-§19 (registries).
+**Add at a place.** A place registry (`CodingRailSections`, `SessionParts`, `ComposerParts`, `HomeParts`, `ProfileRows`,
+`PiSettings`, `MachineSettingsParts`, or the helper that contributes to it: `composerPart`, `sidePart`, `homePart`,
+`profileRow`) takes each facet's entries, composed in plugin order: `self.contribute(Registry, [entry])`, each entry `{
+slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
+(`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
+keep a shape keyed by what they describe, and those keyed by a piece of the address (`ModalRoutes`,
+`PreferenceSections`) keep that key.
+
+**Declare in place.** `TitleBarItem` and `TitleBarTitle`, rendered inside your own tree, show in the title bar for as
+long as they are mounted, with your context; `useChrome` and `usePhoneNavigation` work the same way.
+
+Rules on all three: [page.md](page.md) (tokens, `Components`, the place registries' entry), [apps.md](apps.md) (the
+coding app's), target-api §18 (every component), §19 (registries).
 
 ## The window and the chrome (`/v1/web/chrome`)
 
@@ -64,7 +83,7 @@ Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
 | --- | --- | --- |
 | `RailView { model }`, `RailRowView { row, model }` | the rail and one row over the rail's headless model | token |
 | `RailFootView { model }` | the rail's foot: `frame` (the sidebar, `collapsed`: Elanor's `Sidebar.Trigger` collapses it; or the drawer with `close`), `settings`, `things` | token |
-| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a group of the rail (`slot: "header"`: an icon button in its header); how a kind's rows look; a row menu's item | registry |
+| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a part of the rail at its `slot` (`"header"`: an icon button in its header; `"body"`: a group of rows); how a kind's rows look; a row menu's item | registry |
 | `CodingScreenTitle { shows, BuiltIn }` | the title in the bar while the rail is out of view: the session or the focus | token |
 | `SessionStripView { tabs }` | a session's tabs on a phone (the strip above the view) | token |
 | `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, area | hook |
@@ -73,7 +92,9 @@ Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
 | `StartComposer`, `SessionFrame`, `SessionHere` | the start screen's composer; a whole session for another app's pane; who is in a session | token |
 
 ```tsx
-self.contribute(CodingRailSections, [{ id: "acme.boards.recent", title: messages.message("recent"), order: 30, section: Recent }]);
+self.contribute(CodingRailSections, [
+	{ slot: "body", part: "acme.boards.recent", title: messages.message("recent"), order: 30, component: Recent },
+]);
 self.contribute(CodingRailActions, [{ id: "acme.boards.open", title: messages.message("open"), order: 75, run: openRow }]);
 ```
 
@@ -106,6 +127,8 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
 
 | Name | What | Kind |
 | --- | --- | --- |
+| `AnswerFoot { answer, time, quote, arrived, copy, quoteButton, timeNode, BuiltIn }` | the whole row under a finished answer, its spacing under the text included: the data (`answer.key`, `answer.markdown`, `time.dateTime`, `time.label`, `quote()`), the built-in pieces (`copy`, `quoteButton`, `timeNode`) and the built-in row | token |
+| `ComposerFooterView { pickers, location, figures, BuiltIn }` | the session composer's footer row: the model pickers, where the conversation works (the computer icon), the figures; `<BuiltIn {...props} location={null} />` drops the icon | token |
 | `Transcript`, `SessionComposer`, `Composer`, `AttachDrop`, `TranscriptColumn`, `TranscriptDock`, `WorkingMark`, `SenderLine`, `PathChip`, `ThingItem`, `MessageMention`, `SessionCommands` | the transcript's parts, each swapped alone | token |
 | `entryRenderer(self, Entry, Render)` (`EntryRenderers`) | how another plugin's entry kind draws in a transcript | registry |
 | `toolCard(self, tool, card)` (`ToolCards`) | a tool call's card | registry |
@@ -117,7 +140,7 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
 | `SubagentsBar`, `SubagentPane`, `ConversationCommands` | the subagents' summary above the composer; a subagent's view | token, side part |
 
 ```tsx
-composerPart(self, { slot: "controls", part: "acme.voice.dictate", button: Dictate });
+composerPart(self, { slot: "controls", part: "acme.voice.dictate", component: Dictate });
 self.contribute(SessionParts, [{ slot: "header", part: "acme.deploy.status", component: DeployStatus }]);
 ```
 

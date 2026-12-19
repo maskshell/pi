@@ -21,14 +21,17 @@ import { codemodeWords } from "./codemode-card.ts";
 import { InColumn } from "./column.tsx";
 import { compactCompletion } from "./compact-completion.tsx";
 import { MessageComposer } from "./composer.tsx";
+import { ComposerFooterImpl } from "./composer-footer.tsx";
 import { composerKeys } from "./composer-keys.ts";
 import { composerParts } from "./composer-parts.ts";
 import { type ContextSpot, contextRoute, NotePane, SummaryPane } from "./context-route.ts";
 import { ContextTabName, ContextView } from "./context-view.tsx";
 import { SessionView } from "./contract.ts";
 import {
+	AnswerFoot,
 	AttachDrop,
 	Composer,
+	ComposerFooterView,
 	ComposerParts,
 	type EntryRendererEntry,
 	EntryRenderers,
@@ -66,6 +69,7 @@ import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { requestEntries } from "./request-entries.tsx";
+import { AnswerFootImpl } from "./rows/answer-foot.tsx";
 import { WorkingMarkView } from "./rows/working-mark.tsx";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionCommandsView } from "./session-commands.tsx";
@@ -97,6 +101,8 @@ export default defineFacet((host, self) => {
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
+		componentOf(ComposerFooterView, ComposerFooterImpl),
+		componentOf(AnswerFoot, AnswerFootImpl),
 		componentOf(TranscriptColumn, InColumn),
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),

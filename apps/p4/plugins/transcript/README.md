@@ -14,10 +14,11 @@ their own entries and tool cards.
 - **Detail level** (preference `pi.transcript.detail`, 1 to 4, default 2): how much of each turn the transcript shows,
   a person's own, in their settings under Transcript.
 - **Page parts** other plugins place and may swap (`/v1/web/transcript`): `Transcript` (the rows), `SessionComposer`
-  (the composer wired to a conversation), `Composer` (the field alone), `TranscriptColumn`, `TranscriptDock`,
-  `AttachDrop`, `SenderLine`, `WorkingMark`; the extension points `toolCard`, `entryRenderer`, `composerPart`
-  (`ComposerParts`: buttons, completions, attachments) and `SessionParts` (a session frame's header items and side
-  entries).
+  (the composer wired to a conversation; its footer row `ComposerFooterView`: the pickers, where it works, the figures),
+  `AnswerFoot` (the row under a finished answer: Copy, Quote, its time), `Composer` (the field alone),
+  `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`; the extension points `toolCard`,
+  `entryRenderer`, `composerPart` (`ComposerParts`: buttons, completions, attachments) and `SessionParts` (a session
+  frame's header items and side entries).
 - **Commands**: Stop run, Compact context…, Detail level…, and the composer's keys Send message (Enter), Queue message
   (Alt+Enter), Send to Pi in chat mode, to people otherwise (Mod+Enter), Turn chat mode on or off (Mod+Shift+Enter)
   and Stop the agent (Escape).
