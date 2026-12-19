@@ -1801,6 +1801,16 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   new server only served after its supervisor started it again says how many starts died before it served, their
   exits and the server's log ("The server restarted, but 2 starts died before it served (exit 1 at …) and its
   supervisor started it again; the server's log says why: …").
+- **`pi__control__plugins__errors({ plugin? })`**: the errors people's pages hit while they ran (section 21, "Errors
+  Pi's page hits"), the newest first, `{ errors, dropped }`: each its plugin by its declared name (`null`: the page's
+  own), kind, message, `where` in the plugin's files, the component that threw, its mapped stack, `count`, `pages`,
+  `first`, `last` and who sent it (`by`, `name`, `owner`: every signed-in person's page reports, so the text is theirs);
+  `plugin` narrows it to one plugin's. What an apply's answer can't say (the pages load the new scripts after it): its
+  description says to read it after a change to page code. Its text is a head line per error (`acme.x: TitleBarView
+  threw (render) TypeError: … at web.tsx:41:22, ×3 in 1 page (Ann, owner), last 12:04:11Z`) and its stack. Replay safe;
+  not standalone on its card. The apply's answer also carries `pageErrors`, the plugins it touched that have page errors
+  at its answer (an apply that published a plugin's page script anew cleared that plugin's), and its text ends with
+  `page errors: acme.x (x) 3 (pi__control__plugins__errors)` while there are some.
 - **`pi__control__plugins__config({ check? })`**: the server's config files as `pi-roam config` prints them (section
   28): per file its layers and sources, the parts its display lets show (the rest `(set)`), its problems and each
   owner's entries; `check: true` reads every file again first and waits for every owner's report (`checked`). Its text
@@ -9098,6 +9108,26 @@ the rows read a plugin's state with one rule, `entryState` (above): what fails n
 failures (the record is never read); a chosen plugin's state is needs install, failed with `changedSince`, changed or
 loaded. The page counts Apply's changes over the whole marks and what fails over the whole `failing`, never over the
 rows loaded so far.
+
+**Errors Pi's page hits while it runs** reach the server too, beyond a facet's load: what a component throws while it
+renders (a boundary catching it or not), what an event handler or a timer throws, a promise nobody awaited, and what
+page code reports (`reportError`). The page's entry collects them (`src/web/page-errors.ts`: React's root handlers with
+the component stack, the window's `error` and `unhandledrejection`, `reportError`'s sink; one error object once) and
+sends raw frames over `pi.page-errors` (the base's; every signed-in person's page, people only, the owner flag from
+the admission): an error keyed by kind, message and first frame, a new one within a second, counts at most every ten
+seconds, at most 20 new ones a minute (the rest counted dropped), a message cut at 2,000 characters, 20 frames, 10
+component frames; its keys forgotten when the page takes a new script set. The server (`src/page-errors-store.ts`, in
+memory: a restart forgets them) maps each frame through the published scripts' source maps (Chord's web surface's
+`pagePosition`, a plugin's own script or the combined file) and gives the error to the plugin of its first frame in a
+plugin's script (a frame of the base passed over; none at all: the page's own), names its component (the innermost of
+that plugin's in the component stack, by its source name), and keeps one entry per plugin, kind, message and place
+(`PageError`: where, component, the mapped stack, how often and in how many pages, first and last, who sent it first
+with their name and whether they were an owner: text anyone signed in sends), the newest 20 a plugin; an apply's page
+step publishing a plugin's script anew clears that plugin's; each reporter at most 60 reports a minute; each new entry
+is logged once (`page error: <plugin>: …`). Server code reads them as `ServerRuntime.plugins.pageErrors` (the entries
+and how many were dropped). The owner's `pi.control.plugins` shows them from its version 12 (`pageErrors`, whole, a
+row per error), its Plugins page counts them on a plugin's row (its state stays as it is: a plugin with page errors
+runs) and lists them on its page; the agents read them with `pi__control__plugins__errors` (section 6).
 
 **A plugin in its own repository** (the guide is `docs/writing-plugins.md`): `pi-roam plugin new <folder> --name <name>
 --description <text> [--title <text>] [--p4 <release folder>]` writes the repository the agents'
