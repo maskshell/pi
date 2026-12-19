@@ -16,9 +16,10 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
 - **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
   sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
-- **Commands** in Cmd+K: New session, Open settings, Pin session, Unpin session, Rename project…, Archive project,
-  Delete project…, Restore project…, Show sidebar, Hide sidebar, Close side panel; and Open row menu (Shift+F10 or the
-  ContextMenu key on a focused rail row).
+- **Commands** in Cmd+K include New session, New project…, New Thing…, Search messages…, Open settings, Open inbox,
+  Pin session, Unpin session, Rename project…, Archive project, Delete project…, Restore project…, Show sidebar,
+  Hide sidebar, Show things, Hide things, Close side panel and Open row menu (Shift+F10 or the ContextMenu key on
+  a focused rail row).
 - **Extension points** for other plugins' pages (`/v1/web/coding`; all of Pi Roam's: `pi:ui-extension-points`): rail
   sections (use `slot: "header"` for an icon button, omit it for a group below New), row looks and menu items
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
@@ -47,8 +48,10 @@ return workspace;
 
 ## For people
 - **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) has **Search** and **Inbox** at
-  the top right. Search finds sessions by title and messages by text. **More sessions** shows the next twelve
-  matching titles. A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
+  the top right. Search opens the same menu as Cmd+K. Type to find commands, sessions across projects and local
+  destinations. Choose **Search messages for “…”** to search message text across all sessions you can read.
+  Session results show the containing workspace name when available. Message results show when the message was sent.
+  A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
   Below, **+ New** starts a session at the rail's root. Its ⋯ offers New Project, other recommended kinds and
   **New Thing…**. **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
@@ -57,8 +60,7 @@ return workspace;
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
-- **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop. On a phone, the
-  command menu (⌘) comes first in the group on the right, before Things and Settings.
+- **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
   Things shows each level's things and Settings opens or closes Global settings.
   The collapsed sidebar stacks Settings and Expand above the mark.
   The sidebar's width and collapse are kept per person on the device.
@@ -66,7 +68,8 @@ return workspace;
   a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
   the first message and Send: the session is made and the message is its first input. Attached files upload into the
   new session once it is made. Without a model yet, Send keeps the message and asks you to sign in to a provider.
-- **A project**: made from New Project (its folder, model and Private); opening it shows the start composer there.
+- **A project**: made from New Project or Cmd+K's New project… (its folder, model and Private checkbox). Opening it
+  shows the start composer there.
   Rename, Archive and Delete are its row's ⋯ or Cmd+K's project commands; Archive and Delete of the session shown open
   the start composer of its project (or wherever it was).
 - **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
@@ -81,14 +84,18 @@ return workspace;
   A lock marks a Private session. Open Share to see the full list, with the people here now first.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
-- **Inbox** opens in the main area and brings together requests from your workspaces.
+- **Inbox** (its rail button, or Cmd+K's Open inbox) opens in the main area and brings together requests from your
+  workspaces.
   Its toolbar icon stays highlighted while open. Press it again to return to the tab you were using.
   **Waiting for me** lists requests from all workspaces together, newest first. The badge appears when at least
-  one request is waiting. Each row shows who asked, where the request came from, and why. Select a row
-  to open a request beside the list on desktop, as in Global Settings, or in a bottom drawer on a phone.
+  one request is waiting. The first line shows the request type's icon and session name. When a person
+  asks, their initial and name come before the session in place of the icon. A named workspace appears
+  beneath that line. Sessions in Global skip the workspace line. Requests
+  from plugins also show **Plugin**. Select a row to see the full session name
+  and request beside the list on desktop, as in Global Settings, or in a bottom drawer on a phone.
   If the window is too narrow for both panes, you see only the request. Close it or go Back to
   return to the same spot in the Inbox.
-  Use the previous and next arrows or select another row to move between waiting requests. Unsent
+  Use the up and down chevrons or select another row to move between waiting requests. Unsent
   Question replies stay with their questions until you close the detail. When a request clears, the
   next one opens. If no requests remain, the pane or drawer shows the empty Inbox.
   Use ⋯ to **Open in session** when you can see the original conversation, or **Decline** a waiting request.

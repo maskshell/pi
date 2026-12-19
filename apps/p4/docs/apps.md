@@ -173,8 +173,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
   The button goes before the host's switcher.
 - **The rail's foot** (`coding/rail-foot.tsx`) keeps a monochrome Pi mark at the bottom left, a link to Home (`/`,
-  tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail. On a phone the magnifying glass
-  beside the mark opens the command menu. Things and Settings sit at the right on an expanded desktop and in the
+  tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail.
+  Things and Settings sit at the right on an expanded desktop and in the
   phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account
   sits at the end of the bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
@@ -197,15 +197,18 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   the same bottom drawer as ⋯. The drawer fits the request up to its viewport limit, then the form scrolls.
   Closing the detail returns focus to the row or, if it disappeared, the Inbox region.
   Direct links to `~inbox/<request>` still open the request as a page.
-  **Previous request** and **Next request** follow the waiting list's order, loading older rows as needed.
-  The arrows stay in the header while the form scrolls. Selecting another row or using the arrows
-  reuses the same history entry at `~inbox`. Back closes the detail.
+  The up and down chevrons for **Previous request** and **Next request** follow the waiting list's order,
+  loading older rows as needed. They stay in the header while the form scrolls. On desktop the
+  list keeps the selected row in view. Selecting another row or using the chevrons reuses the same
+  history entry at `~inbox`. Back closes the detail.
   `RequestBrowser` from `/v1/web/things` remembers each Question's draft until the detail closes.
   When the selected request leaves the list, the next waiting request opens, falling back to
   the preceding one. Clearing the last request shows the empty state in the pane or drawer.
   **Waiting for me** lists requests from all workspaces together, newest first. Loading more appends older requests.
-  Rows lead with the requester, workspace path, visible session and age. The session name is plain text.
-  The summary and reason wrap below the requester.
+  The icon or initial, requester, visible session and age or menu align on the first line.
+  A named workspace sits below the text. Sessions in Global omit this line entirely.
+  With no visible session, the row uses the most specific visible workspace as its title.
+  Long names truncate in the list and appear in full in the detail. The request and reason wrap below.
   Group decisions show how many recipients have responded.
   On desktop, hovering over or focusing a row swaps the time for ⋯, which opens a menu. On phones ⋯ stays
   beside the time and opens a bottom drawer. **Open in session** goes to the same committed conversation entry
@@ -217,8 +220,11 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   from that first row, newest requests first. Rows show the outcome, who responded when visible, and the time
   since closure. Only waiting requests contribute to the badge.
   Each tab keeps its loaded pages across tab switches and request details until the Inbox changes.
-  The list and detail show the person's name and initial, Agent with a robot icon, or Plugin with a plug icon.
-  Both views show workspace paths from the first named place below Global, such as Studio › Personal. The detail
+  The list and detail use the request type's icon from the web facet's `requestForm` registration,
+  the same icon as the transcript card. Set the fourth argument to `{ icon: ReviewIcon }` to supply one.
+  For a person, the initial takes the icon's place and their name comes first. A plugin keeps its
+  **Plugin** label. When the type has no icon, the fallback is a plug for a plugin and Inbox for an agent.
+  Agent requests need no byline. Both views use only names visible on the request. The detail
   shows the request's status and context above its answer form. Reopening a resolved Question shows your own
   saved answer when it is available.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
@@ -509,21 +515,20 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   (`/v1/web/coding`), over a plain `RailFootModel` the frame gathers (`coding/rail-foot.tsx`): `frame` (the sidebar,
   `collapsed`; or the drawer and its `close`), `settings` (Pi's Settings: `pressed` while Global settings show,
   `toggle`; `undefined` for a reader not present at Pi) and `things` (the rail's things switch, `on` and `set`). The
-  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark (a link to Home), Collapse (Elanor's `Sidebar.Trigger`) on a desktop or the
-  command menu's button (`CommandMenuButton`, `/v1/web/commands`, pressed with the drawer's `close`) on a phone, the
-  things switch and ⚙, and in the collapsed sidebar ⚙ over Expand. A replacement draws what it wants of the model, those
-  two controls with it where it wants them:
+  built-in (`coding/rail-foot-view.tsx`) draws the Pi mark (a link to Home), Collapse (Elanor's `Sidebar.Trigger`) on a desktop,
+  the things switch and ⚙, and in the collapsed sidebar ⚙ over Expand. A replacement can choose which
+  controls to draw. Search already appears in the rail header.
 
   ```tsx
   self.contribute(Components, [componentOf(RailFootView, MyFoot, { replaces: true })]);
   function MyFoot({ model: { frame, settings, things } }: { readonly model: RailFootModel }) {
-  	return (
-  		<div>
-  			{frame.kind === "sidebar" ? <Sidebar.Trigger>Collapse</Sidebar.Trigger> : <CommandMenuButton onPress={frame.close} />}
-  			<button aria-pressed={things.on} onClick={() => things.set(!things.on)} type="button">Things</button>
-  			{settings === undefined ? null : <button onClick={settings.toggle} type="button">Settings</button>}
-  		</div>
-  	);
+    return (
+      <div>
+        {frame.kind === "sidebar" ? <Sidebar.Trigger>Collapse</Sidebar.Trigger> : null}
+        <button aria-pressed={things.on} onClick={() => things.set(!things.on)} type="button">Things</button>
+        {settings === undefined ? null : <button onClick={settings.toggle} type="button">Settings</button>}
+      </div>
+    );
   }
   ```
 
@@ -552,17 +557,24 @@ says why below it.
 
 ### Searching sessions and messages from the rail
 
-Choose the magnifying glass at the top of the Coding sidebar or phone drawer. The focused search field
-and its close button replace the header icons. **+ New** and its ⋯ menu stay in place while the field is blank.
-A nonblank query replaces **+ New** and the list with results. Clearing the field restores both, including the
-list's scroll position and folds.
-The × or Escape brings back the icons.
-Clicking outside a blank field also closes search. A query stays open when you click elsewhere.
+The magnifying glass in the sidebar or phone drawer opens the same menu as Cmd+K. The drawer closes first.
+The empty field shows commands for the active view. Typing ranks those commands alongside session titles and
+other destinations. Enter opens the best match, with commands winning ties against destinations. Arrow keys
+choose a different result. Commands keep their shortcuts and **⋯ → Change keys…** while filtering.
+The menu searches session titles across projects the reader can access. Choosing a title opens the session.
+The containing workspace's name appears beside the title for sessions outside Global. **Switch session…** still
+lists nearby sessions by recency.
+Documents keep the scope of their mention source.
 
-Matching titles of live sessions the reader can browse appear first. Each query word matches the start of a title word,
-and picking a title opens the session. Session results show the last-active time when available. Message results follow
-in server order and show the session title, a permitted location when available, the message age and a snippet with
-matching text in bold. Older messages may be missing.
+Choose **Search messages for “…”** to search readable messages across sessions. The menu carries the query
+into the **Search messages** page, where the reader can edit it. Choosing **Search messages…** in the empty
+menu starts with a blank field. Only this page queries the message index. A result shows the session title
+followed by the visible parent path, if any. This heading stays on one line. Hovering reveals the full heading
+when it ends in an ellipsis. Below it, up to two lines of the message show matches in bold. If the first match
+would be cut off, the excerpt starts at that match. Older messages may be missing.
+
+Only message results show a timestamp at the top right. Messages sent today show the local time. Older messages
+show the month and day, with the year included only outside the current year.
 
 A message result follows an ordinary link to the current session path by ID. The Coding app piece
 `~c/<conversation>/~entry/<entry>` names the exact message in that conversation, even if the session's main
@@ -570,8 +582,8 @@ conversation changes or the session itself is Coding's app root: a message of th
 transcript, which keeps the reader's place while it stays on screen; one of another conversation (a subagent's) opens
 that conversation's tab without changing the address. Copying or reloading the address therefore still opens the exact
 message, not just the tab.
-On a phone a new destination takes the drawer's history entry, so Back returns in one step.
-Choosing the same result again jumps back to that message in the current history step and closes the drawer if open.
+A new destination takes the menu's history entry, so Back returns in one step.
+Choosing the same result again jumps back to that message in the current history step.
 The transcript opens with ordinary Read admission and says when a message cannot be reached.
 
 ### Opening the conversation from the Inbox
@@ -608,8 +620,8 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
 - **A header control** uses `{ slot: "header", part, order, component }`. Render an Elanor `IconButton` with
   its default compact density and a localized `aria-label`. Search (`pi.coding.search`) has order 2 and Inbox
   (`pi.coding.inbox`) has order 4. Order 3 places your button between them. The rail supplies alignment and
-  click and touch targets. Opening Search leaves **+ New** available until the reader enters a query. The Search
-  trigger only draws in the default rail, which owns the field and the results.
+  click and touch targets. Search renders the commands plugin's `CommandMenuButton` with the phone drawer's
+  `close` as its `onPress`. Header contributions stay mounted while the menu is open.
 - **A group** uses `{ slot: "body", part, order, component, title? }`, below **+ New**. Pinned
   (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
   `RailRowView` so they open and have the menu.

@@ -256,6 +256,11 @@
 	padding: var(--semantic-dimension-space-padding-x-large);
 }
 
+/* A hosted start uses the transcript column's side padding, like the app's own start screen. */
+.inset:has(.startPlace) {
+	padding-inline: 0;
+}
+
 /* The window's title row's room at the top of a screen or the rail, as tall as the row the chrome publishes (none
  * where it draws its own bar): empty, and the window drags from it (`--app-region`, the host bridge's stand-in for CSS
  * `app-region`, inherited: on this element alone, never on the screen around its content). */
@@ -501,6 +506,21 @@
 	overflow: auto;
 }
 
+/* Settings and Inbox meet the title row even when only the list is open. A separate bar draws its own divider. */
+.titleRow:has(+ .inset > .splitScreen) {
+	border-block-end: min(var(--title-row-block-size, 0px), var(--semantic-dimension-border-width-default)) solid
+		var(--semantic-color-border-secondary);
+}
+
+/* Keep the vertical padding inside each pane so its content scrolls right up to the divider. */
+.inset:has(> .splitScreen) {
+	padding-block: 0;
+}
+
+.splitScreen > * {
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
 /* Settings and Inbox keep both panes scrollable on a desktop. The rail can leave the app too narrow for both. */
 .inset:has(> [data-coding-split]) {
 	container: coding-split / inline-size;
@@ -617,6 +637,12 @@
 	isolation: isolate;
 }
 
+/* Enlarge only the touch targets. Elanor's compact density keeps the icons and fills small. */
+.strip [data-icon-button] {
+	min-inline-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
 /* Under the tabs, so the active one meets its view without a line between them. */
 .strip::after {
 	content: "";
@@ -647,9 +673,9 @@
 
 /* Only the views scroll. Leave room inside the fades for the entire tab, including its close target. */
 .stripViews {
-	--fade: var(--semantic-dimension-space-padding-small);
-	--fade-start: #000;
-	--fade-end: #000;
+	--fade: var(--semantic-dimension-size-scroll-area-fade);
+	--fade-start: 0px;
+	--fade-end: 0px;
 	display: flex;
 	min-inline-size: 0;
 	overflow-x: auto;
@@ -658,19 +684,19 @@
 	scroll-padding-inline: var(--fade);
 	mask-image: linear-gradient(
 		to right,
-		var(--fade-start),
-		#000 var(--fade),
-		#000 calc(100% - var(--fade)),
-		var(--fade-end)
+		transparent,
+		var(--semantic-color-background-canvas) var(--fade-start),
+		var(--semantic-color-background-canvas) calc(100% - var(--fade-end)),
+		transparent
 	);
 }
 
 .stripViews[data-fade-start] {
-	--fade-start: transparent;
+	--fade-start: var(--fade);
 }
 
 .stripViews[data-fade-end] {
-	--fade-end: transparent;
+	--fade-end: var(--fade);
 }
 
 .stripViews::-webkit-scrollbar {
@@ -784,6 +810,11 @@
 }
 
 @media (forced-colors: active) {
+	.stripViews {
+		--fade: 0px;
+		mask-image: none;
+	}
+
 	.stripTab[data-active]::before {
 		border-block-start-color: Highlight;
 		forced-color-adjust: none;
@@ -1041,6 +1072,11 @@
 .dockLine:not(:has([data-coding-here], [data-subagents-bar])),
 .dockStart:not(:has([data-subagents-bar])) {
 	display: none;
+}
+
+/* Below the row, the composer leaves out its own room above: the dock's 8px alone, as between its field and footer. */
+.dockLine:has([data-coding-here], [data-subagents-bar]) + [data-composer] {
+	padding-block-start: 0;
 }
 
 .dockStart {

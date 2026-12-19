@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
-import { codingCommands, NewSessionHold } from "./commands.tsx";
+import { CodingCommandsHold, codingCommands } from "./commands.tsx";
 import { CodingApp, Project, ProjectView } from "./contract.ts";
 import {
 	CodingRailActions,
@@ -34,14 +34,13 @@ import {
 	SessionStripView,
 	StartComposer,
 } from "./contract.web.ts";
-import { FirstSendsHold } from "./first-sends.tsx";
 import { messages } from "./messages.ts";
 import { paneCommands } from "./pane-commands.tsx";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
 import { RailFootViewImpl } from "./rail-foot-view.tsx";
-import { InboxSection } from "./rail-inbox.tsx";
+import { InboxSection, inboxCommand } from "./rail-inbox.tsx";
 import { railKeys } from "./rail-keys.ts";
 import { PinnedSection } from "./rail-pinned.tsx";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
@@ -113,9 +112,8 @@ export default defineFacet((host, self) => {
 	]);
 	codingCommands(self);
 	paneCommands(self);
+	inboxCommand(self);
 	railKeys(self);
-	pageHold(self, NewSessionHold);
-	// The start screen's first messages, sent by the page: the person may leave the screen while they go.
-	pageHold(self, FirstSendsHold);
+	pageHold(self, CodingCommandsHold);
 	self.contribute(Translations, messages.translations);
 });

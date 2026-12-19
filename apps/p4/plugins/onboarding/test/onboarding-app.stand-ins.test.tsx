@@ -1,7 +1,7 @@
 // The onboarding app's shell (`onboarding-app.tsx`, `frame.tsx`) drawn by the page host at home on page stand-ins, the
 // owner's progress served as the server would: a person who isn't an owner told so; the address with no track opening
 // the coding track at what a Pi is made of (no first screen); a track alone corrected in place to where its owner left it (its first step when new or finished); Next
-// and Back history steps, each step reached recorded on the server, never the end (its final press is the step view's);
+// and Back history steps (the arrows too, Right only while Next is pressable, both the field's while typing), each step reached recorded on the server, never the end (its final press is the step view's);
 // a thing step's hero in its slot until its sentence could be read, then the step's control in its place, Next waiting
 // until then, and placed once (Back, then Next, shows it in place); Next pressable at once on a step with nothing to
 // make, waiting on a gated one (a provider and a model, the session) until it holds; a step past a gate that doesn't
@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/p4/v1";
 import { ListedProvider, ModelProviderV5, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind, FIRST_DEFAULTS, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -102,6 +102,7 @@ function defaults(model: boolean): StandIn {
  */
 function onboarding(tracks: readonly TrackProgress[]): StandIn {
 	const value = standInValue<TrackProgress[]>([...tracks]);
+	const startedAt = standInValue<EpochMs | null>(null);
 	const changed = (track: TrackProgress["track"], change: (row: TrackProgress) => TrackProgress) => {
 		const row = value.value.find((each) => each.track === track) ?? {
 			track,
@@ -117,6 +118,7 @@ function onboarding(tracks: readonly TrackProgress[]): StandIn {
 				Onboarding,
 				(_params, _principal, _admitted, self) => ({
 					tracks: value.watch(self),
+					startedAt: startedAt.watch(self),
 					open: async (args) => {
 						calls.record({ contract: Onboarding.name, params: {}, method: "open", args });
 						return ids.workspace("session");
@@ -288,6 +290,28 @@ describe("the onboarding app's shell", () => {
 				),
 			{ timeout: 4000 },
 		);
+	});
+
+	it("steps with the arrows, Right only while Next is pressable, and leaves them to a text field", async () => {
+		const tour = await opened(at("coding", "places"), {
+			tracks: [{ track: "coding", workspace: null, step: "places", finished: false }],
+		});
+		await waitFor(() => assert.equal(shown().next, "goes"));
+		// Typing: the arrows are the field's.
+		const field = document.body.appendChild(document.createElement("input"));
+		field.focus();
+		await tour.user.keyboard("{ArrowRight}");
+		await tour.user.keyboard("{ArrowLeft}");
+		assert.equal(shown().card, "places");
+		field.remove();
+		document.body.focus();
+		await tour.user.keyboard("{ArrowRight}");
+		// The session step waits on its session: Right goes nowhere there.
+		await waitFor(() => assert.deepEqual([shown().card, shown().next], ["session", "waits"]));
+		await tour.user.keyboard("{ArrowRight}");
+		assert.equal(shown().card, "session");
+		await tour.user.keyboard("{ArrowLeft}");
+		await waitFor(() => assert.equal(shown().card, "places"));
 	});
 
 	it("records the last step reached but no end: the track's final press records that", async () => {
