@@ -67,12 +67,21 @@ export const messages = codingPlugin.messages({
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
 		home: "Home",
+		sessionSettings: "Session Settings",
+		sessionSettingsShare: "Share",
+		sessionSettingsManage: "Manage",
 		inbox: "Inbox",
 		inboxSubtitle: "Requests from your workspaces",
 		inboxCount: (count: string, single: boolean) =>
 			single ? `Inbox, ${count} request waiting` : `Inbox, ${count} requests waiting`,
 		inboxBadgeOverflow: "99+",
 		inboxWaiting: "Waiting for me",
+		inboxDecline: "Decline",
+		inboxDeclining: "Declining request…",
+		inboxDeclineFailed: "Couldn’t decline the request.",
+		inboxUndo: "Undo",
+		inboxPlugin: "Plugin",
+		inboxOpenSession: "Open in session",
 		inboxHistory: "History",
 		inboxAnswered: "You answered",
 		inboxAnsweredBy: (name: string) => `Answered by ${name}`,
@@ -93,6 +102,8 @@ export const messages = codingPlugin.messages({
 		inboxRetry: "Retry",
 		inboxMore: "Load more",
 		inboxBack: "Back to Inbox",
+		inboxPrevious: "Previous request",
+		inboxNext: "Next request",
 		requestOpenConversation: "Open conversation",
 		requestUnavailable: "This request is unavailable.",
 		requestLoadFailed: "Couldn't load the request.",
@@ -197,11 +208,12 @@ export const messages = codingPlugin.messages({
 		unseen: "New",
 		// The "+" adding a view to a session's area (`add-view.tsx`).
 		addView: "Add a view",
+		thingsHere: "Things here",
+		backToAddView: "Back to Add a view",
+		openInTab: "Already open in a tab",
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",
-		// The tip of the recall button beside a tab group's "+" (`recall-things.tsx`): the things it holds.
-		thingsNotShown: (count: number) => (count === 1 ? "1 thing not shown" : `${count} things not shown`),
 		// Who is in the session, its chip above the composer (`session-here.tsx`): the words, then its label naming the
 		// people here.
 		hereRest: (count: number) => `+ ${formatNumber(count)} others`,

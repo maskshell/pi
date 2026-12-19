@@ -71,7 +71,9 @@ return workspace;
   the start composer of its project (or wherever it was).
 - **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
   you drag, split and resize, kept per session; on a phone one view under a strip of tabs. "+" after a pane's tabs
-  opens a view; the layers button brings back a thing not shown. In a session frame with a header, **Things · N**
+  opens a view. **Things here** lists the session's things. A checkmark means the thing is already open.
+  Picking one opens it or focuses its existing tab. The ⋯ lists a pane group's tabs on desktop or all open tabs
+  on a phone, followed by close actions for the current tab. In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:
   “Ann, Kim” or, with more people, “Ann + 2 others”. When nobody else is here, Share counts the people and groups
@@ -81,11 +83,18 @@ return workspace;
   Open settings.
 - **Inbox** opens in the main area and brings together requests from your workspaces.
   Its toolbar icon stays highlighted while open. Press it again to return to the tab you were using.
-  **Waiting for me** lists requests from all workspaces together, newest first. Each row shows the
-  workspace and the session name when available. **Waiting for me** shows the count
-  only when at least one request is waiting. **History** appears when you have closed requests
-  and shows who responded when available. Select a request to open it in a sheet on
-  desktop or on its own page on a phone. Open conversation takes you to the card in the conversation that asked.
+  **Waiting for me** lists requests from all workspaces together, newest first. The badge appears when at least
+  one request is waiting. Each row shows who asked, where the request came from, and why. Select a row
+  to open a request beside the list on desktop, as in Global Settings, or in a bottom drawer on a phone.
+  If the window is too narrow for both panes, you see only the request. Close it or go Back to
+  return to the same spot in the Inbox.
+  Use the previous and next arrows or select another row to move between waiting requests. Unsent
+  Question replies stay with their questions until you close the detail. When a request clears, the
+  next one opens. If no requests remain, the pane or drawer shows the empty Inbox.
+  Use ⋯ to **Open in session** when you can see the original conversation, or **Decline** a waiting request.
+  On desktop, ⋯ replaces the time when you hover over or focus the row. On a phone it stays beside the time
+  and opens a bottom drawer. You have five seconds to **Undo** before P4 sends your decline.
+  **History** appears when you have closed requests and shows who responded when available.
 
 ## Rules
 - A project's start folder and machine are checked when it is made: the maker must pass the machine rule there (a

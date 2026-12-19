@@ -203,10 +203,10 @@ The contracts' names (each described in its section):
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
 | environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
-| harness | `AgentToolsV1`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ServerInput`, `SessionInputs`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageRow`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
+| harness | `AgentToolsV1`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageRow`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
-| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
+| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
 | markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentVersion`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment`, `VersionRead`, `VersionRow` |  |  |  |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
@@ -218,7 +218,7 @@ The contracts' names (each described in its section):
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusMark`, `RadiusSignIn`, `RadiusSignInProps` |
 | secrets | `FileVaultKind`, `messages`, `VaultRecovery`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `valueDamaged`, `valueUnavailable`, `VaultBackend`, `VaultBackends`, `withSecret` |  | `RecoveryKeyRow` |
 | shell-env |  | `ProgramFailed`, `ProgramFailure`, `ProgramOptions`, `ProgramOutput`, `ProgramTexts`, `runProgram`, `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
-| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentKindV4`, `AgentKindV5`, `AgentThingId`, `Compact`, `COMPACT_COMMAND`, `CompactionOrNull`, `CompactionSettings`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationChoice`, `LocationChoiceInput`, `LocationChoiceInputOrNull`, `LocationChoiceOrNull`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `ROOT_MAIN`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionDefaultsKindV1`, `SessionHere`, `SessionMention`, `SessionPresence`, `SessionStart`, `SessionSubject`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `emptyQueue`, `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `LocationPickerValue`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
+| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentKindV4`, `AgentKindV5`, `AgentThingId`, `ANSWER_ENTRIES_MAX`, `Compact`, `COMPACT_COMMAND`, `CompactionOrNull`, `CompactionSettings`, `ControlAnswer`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationChoice`, `LocationChoiceInput`, `LocationChoiceInputOrNull`, `LocationChoiceOrNull`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `ROOT_MAIN`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `ServerInput`, `SessionControl`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionDefaultsKindV1`, `SessionHere`, `SessionMention`, `SessionPresence`, `SessionStart`, `SessionSubject`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `emptyQueue`, `PlaceInput`, `placeOf`, `stopConversation`, `stopRunning`, `StopsDoc`, `StopWhile` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `LocationPickerValue`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
 | sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `RelayedIdentities`, `RelayedIdentity`, `RelayedIdentitySource`, `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
 | ssh | `KeyFacts`, `messages`, `SecretHandle`, `SignInChoice`, `SignInView`, `SshAddress`, `SshHost`, `SshHostId`, `SshHostInput`, `SshHostKey`, `SshHostKeys`, `SshHostName` |  |  |  |
 | subagents | `messages`, `SubagentToolsId`, `SubagentToolsKind` |  |  | `SubagentsBar`, `SubagentPane`, `ConversationCommands` |
@@ -2055,7 +2055,7 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
 - **Who writes which author:** the transcript's Send a person, from the admitted principal (section 9); a subagent's
   report and every message between the session's agents (`conversation`: a message is a message, its text says
   whether it asks) the subagents plugin ([ERNDL-1631 Subagents](https://linear.app/earendil/issue/ERNDL-1631)); a
-  plugin's server code through `SessionInputs` (below): `plugin` for its own news, a person only where it took them
+  plugin's server code through `SessionControl` (below): `plugin` for its own news, a person only where it took them
   from their own signed-in call (an HTML widget's send); a coordinator's agent once a route between sessions exists (none
   does, section 9). A `pi.user` entry is Durable's own (a hook's continuation).
 - **Drawn inputs:** `submit`'s `entry: { kind, data }` places the input as another plugin's entry kind instead of
@@ -2071,14 +2071,18 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
     { kind: "pi.html-widgets.send", data: { widget: "w1", name: "Pick", version: 1, json: '{"picked":["a"]}' } });
   // entry: { kind: "pi.html-widgets.send", data: { harness: "drawn", author: anna, drawn: { widget: "w1", … } } }
   ```
-- **Inputs from server code** (`SessionInputs { session }`, the harness's, `/v1/harness`): served on the session's
-  worker for the server alone, its `submit(ServerInput)` (`{ conversation?, text, author, entry?, requestId,
+- **Inputs from server code** (`SessionControl { session }`, the sessions plugin's, `/v1/sessions`): served on the
+  session's worker for the server alone, its `send(ServerInput)` (`{ conversation?, text, author, entry?, requestId,
   whenBusy? }`; the main conversation when left out, `followUp` by default) is `SessionHarness.submit`: it waits for
-  ready, is refused once the session's work ended, and writes the sender block from `author`. A webhook:
+  ready and writes the sender block from `author`. The same object gives server code a conversation's newest final
+  answers (`answer({ conversation?, entries? })`: among its newest `entries` entries, 1 by default and at most 100,
+  oldest first, with whether it works, read in one commit) and a Stop (`stop({ conversation? })`: a person's Stop of a
+  run under way, once the harness is ready, counted, people's queued messages kept for their composers; `{ stopped:
+  false }` and nothing counted when none runs). Every call is refused once the session's work ended. A webhook:
 
   ```ts
   await runtime.value.host.root(async (root) =>          // ServerRuntime's host: as the server
-    (await root.get(SessionInputs, { session })).submit({
+    (await root.get(SessionControl, { session })).send({
       text: `CI ${run.status}: ${run.url}`,
       author: { kind: "plugin", plugin: "acme.ci", name: "CI" },
       entry: { kind: CiRun.kind, data: run },              // drawn by acme.ci's entryRenderer
@@ -4070,10 +4074,11 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   answer is its final text.
 - **Settings:** `update({ model: null })` drops the subagent's own model: it takes its owner conversation's model
   again, as at its spawn.
-- **Archive** stops a subagent's work as a person's Stop does (`stopConversation` on the worker), then withdraws what
-  stays queued, kept inputs too (`emptyQueue`: nobody places a put-away conversation's queue; queued writes stay); Durable's
-  Stop of the main conversation never reaches a subagent (the background anchor is a boundary). No cap: subagents run
-  on the session's one worker and share its budget; people see and stop them.
+- **Archive** stops a subagent's work as a person's Stop does (`stopRunning` on the worker: a run under way, while the
+  subagent is still archived), then withdraws what stays queued, kept inputs too (`emptyQueue`: nobody places a
+  put-away conversation's queue; queued writes stay); Durable's Stop of the main conversation never reaches a subagent
+  (the background anchor is a boundary). No cap: subagents run on the session's one worker and share its budget;
+  people see and stop them.
 - **On the page**, all read from A on the server (never waking the worker), in the coding app's frame, which places
   the subagents plugin's tokens and provides its conversation opener (section 18, `OpenConversationProvider`); a
   subagent is viewed in its tab alone (below), never as the whole session view; the session's own view opens none:
@@ -5147,7 +5152,7 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
 
 **Forms on the page.** A web facet registers the request declaration once with `requestForm` from `/v1/web`.
 The same component receives `compact: true` in the transcript's `RequestCard` and `compact: false` in
-`RequestSheet`. The Inbox opens the sheet directly. An inline form can call `openSheet()` to show the full form.
+`RequestSheet`. The Inbox shows the full form in its detail view. An inline form can call `openSheet()` to show the full form.
 When the description needs a name known only to the page, pass `{ description: Description }` as the fourth
 argument to `requestForm`. The component receives the checked `input` and returns inline text for the Inbox row,
 card and sheet. By default all three use the server's description, which the type can supply with `describe(input)`.
@@ -5179,7 +5184,9 @@ Decline. The sheet stays read-only for a missing page registration or an unsuppo
 **History** uses `page({ closed: true, … })` on the same hold. It lists closed requests in order of creation,
 newest first. Rows show the viewer's projected outcome and time since closure, omitting answer text. The full
 Question form can show the reader's own validated answer from `mine` on a fresh read of a resolved request.
-The list opens in Coding's main area. A request opens in a sheet on desktop and on its own page on a phone.
+The list opens in Coding's main area. Selecting a row opens the request in the right pane on desktop
+or in a bottom drawer on a phone. The desktop layout follows Global Settings and shows only the detail
+when the two panes no longer fit.
 **Open conversation** needs transcript Read and
 a committed entry in the current projection. Transcript draws one card for `pi.things.request`.
 The built-in asking tools show call summaries separate from their stored cards. For an inline response,
@@ -6365,7 +6372,7 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   the view to the widget's `send`, by the person whose signed-in tab it is (never anything the widget says; a retried
   send with the same id is taken once per widget), to the main
   agent of the session the widget lives in (refused for one living in no session, and for a person without Send on that
-  session's agents). The server places it through the harness's `SessionInputs` as a drawn input of `WidgetSend`
+  session's agents). The server places it through `SessionControl` as a drawn input of `WidgetSend`
   (`pi.html-widgets.send`, data `{ widget, name, version, json }`), the model reading the person's sender block, then
   `<widget-send widget="…" name="…" version="…">` with the value; the transcript draws it as their message: the
   widget's chip (`MessageMention`), its version, the value as JSON laid out. The promise settles when it was delivered;
@@ -6416,7 +6423,7 @@ here). Version 3 of the kind (by `evolve`): versions 1 and 2 kept every version 
   input's bound. The server reads each quote from the
   text as it is at the send (`ThingTextAt.quote`, cut at 2,000 code units, never inside a surrogate pair; a stretch
   whose every character was deleted is quoted as deleted), so a comment can't put words in the document's mouth, and
-  places one input through the harness's `SessionInputs` as a drawn input of `DocumentComments`
+  places one input through `SessionControl` as a drawn input of `DocumentComments`
   (`pi.markdown-documents.comments`, data `{ document, name, comments }`, each comment `{ quote, text }` or
   `{ quote: "", deleted: true, text }`; entries placed before the live text also carry a version and each comment's
   place, which the renderer doesn't show), `whenBusy: "followUp"`, its request id `<document>:<requestId>` (a retry is
@@ -6520,7 +6527,7 @@ sends what their view shows, a region); version 3's holders are refused.
 - **`send({ region, note?, requestId })`**: what a person's view shows (a region) and a note go to the main agent of
   the session the board lives in, as a widget's send and a document's comments do: refused, each with words for
   people, for anyone but a person, a board living in no session (or seen there from above), and a person without Send
-  on that session's agents (held through the delivery). Placed through `SessionInputs` as a drawn input of
+  on that session's agents (held through the delivery). Placed through `SessionControl` as a drawn input of
   `CanvasSend` (`pi.canvas.send`, data `{ board, name, selection, note }`: an entry kept from before version 4 names
   items), its request id `<board>:<requestId>`; the model reads `<canvas-send board="…" name="…">` with `<region>` (or
   `<items>`) and `<note>`, escaped.
@@ -7401,8 +7408,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   **Inbox** remains available even when the reader has no New action. The toolbar icon opens `~inbox` in the main
   area and stays pressed while it is open. A second press returns to the last ordinary screen, including its
   focused tab. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
-  the Inbox row instead and its button shows the dot. On desktop, a request opens in a sheet
-  over the list. On a phone the Inbox route takes the drawer's history entry, so Back returns to the previous screen.
+  the Inbox row instead and its button shows the dot. Requests open beside the list on desktop and in a
+  bottom drawer on a phone. Back closes the detail.
+  On a phone the list takes the sidebar drawer's history entry, so Back from the list returns to the previous screen.
 
   **Pinned** lists the sessions the reader pinned anywhere below the root (`PinnedSessions`, "Sessions in lists"
   below), newest activity first. More loads one page at a time. `RailRowView` draws each session at the root's depth
@@ -7432,8 +7440,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   if it also has no things.
 
   With things on, each level lists its things after its places, at the same indent. At Pi they appear under
-  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings, not in the rail. Layers offers the ones
-  not already open in its area.
+  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings and
+  under **Things here** in its area's "+" menu. The rail lists only the session itself.
 
   The rail groups things that live here by kind, as the place's Settings face does. The headless model gets the
   grouping from the page's `useKindGrouping()` through `useGrouping` on its level source. `groupRows` puts groups
@@ -7652,7 +7660,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   there lets them in, else seen from the session where its `Locate` does (a guest of the session, a thing from above;
   a hidden row never counts: it says what a Hide holder would get were it shown), by the view order as a tab
   resolves it (its kind's view, else its Settings face), "Not available", naming nothing, while the reader may not see
-  it, until closed (the agent's `open`, a card's Open, Layers, a placed frame's Things · N). `useSessionSide()` opens them (section 18).
+  it, until closed (the agent's `open`, a card's Open, Things here, a placed frame's Things · N). `useSessionSide()` opens them (section 18).
   - **Where a view opens:** a view open already stays where it is; a side entry the person picks from a pane's "+" menu
     opens from that pane by its placement: placed `below` (Terminals) in a pane split under it, which keeps 65 % of the
     height; placed `beside` (Files, the default) as a tab of the pane directly right of it, else in a pane split off to
@@ -7671,11 +7679,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     has its view's icon (the transcript's, a side entry's; none for a thing) and title. Right after each pane's tabs a
     "+" opens a menu of the side entries `opens: "menu"` (the Files pane, Terminals), each by its icon and title: an
     entry with one tab only while it isn't open anywhere in the area (a pick never closes one), one with a tab per piece
-    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step). Nothing to
-    offer, no "+". Beside the "+" a button (layers icon, its tip counting them: "2 things not shown") brings a thing
-    back: a menu of the things living in the session but its fixed parts (as Things · N lists them), each by its kind's
-    icon and name, while it isn't open in the area (a listing that failed says so there); a pick opens it beside that
-    pane, focused. Nothing to offer, no button. Closing the last view gives the
+    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step).
+    **Things here** at the end of the menu opens a second page listing the session's things except its fixed parts
+    (as Things · N lists them), each by its kind's icon and name. A checkmark at the end of the row marks a
+    thing open anywhere in the area. Opening or closing a tab leaves the list order unchanged.
+    A pick focuses its existing tab or opens it beside that pane. The back arrow returns to the first page.
+    The row stays hidden while the list loads or is empty. A failed listing shows the error on the second page.
+    Nothing to offer, no "+". Closing the last view gives the
     transcript the whole area. On desktop web and in the Radius shell the grid shares the window's top row
     (section 21, "The pane grid", `extendIntoTitleBar`): its top bands of tabs go up into the row only when every
     top group has room, else all stay down below an empty row. In native windows the grid
@@ -7683,11 +7693,12 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     canvas, the bands of tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
     between panes.
   - **Phone:** no grid: one view full screen under a flat strip of tabs. Chat (the transcript) stays at the start,
-    "+" and Layers at the end. Each button offers the same choices as on desktop, directly in its own bottom sheet;
-    nothing to offer, no button. Back dismisses a sheet. Between them the open views scroll sideways, each with a
+    "+" and ⋯ at the end. The "+" offers the same choices as on desktop in one bottom sheet, with **Things here** on its
+    second page. Back dismisses the sheet from either page. The ⋯ opens the tabs sheet (`PaneTabMenu` below) whenever
+    there is a view besides Chat. Between Chat and the controls the open views scroll sideways, each with a
     readable name and a dot while unseen. Only the shown view has a ×, and only while its whole tab is in sight.
     Changing views scrolls the new tab into view; a view opened unseen scrolls into view so its dot is seen.
-    No strip while there is only Chat and neither button. The transcript stays mounted while a view shows, and so does a thing's view declaring
+    No strip while there is only Chat and no "+". The transcript stays mounted while a view shows, and so does a thing's view declaring
     `keepMounted` (section 5) once it drew. The same stored area, read flat in the area's order.
   - **The tabs as a model** (`/v1/web/coding`): the area gives its tabs, at both widths, to everything it draws
     (`useSessionTabs()`, `undefined` outside an area: the phone's strip, the transcript and its dock, a `TitleBarItem`
@@ -8868,7 +8879,7 @@ placed by its own rule (a new group) pending; a double-click or double tap on it
 grid hands its host as an edit
 (`keep`), as a close or a move of it ends it; a pending tab moved or split off into a group without one stays pending
 there. Tabs close by ×, middle click, a tab's context menu or the band's ⋯ (the tab
-in use: Close, and with more tabs Close others, to the right, all); an overflowing band shows "+n"; a host may show
+in use gets the applicable actions among Close, Close others, Close to the right and Close all). A host may show
 something of its own right after a group's tabs (`groupEnd(paneGroup)`, kept in sight however many tabs: the coding
 app's "+" adding a view to that group; on a phone the shown pane's group's, after the chips); a host may accept
 drops from outside (`onExternalDrop`, a typed payload: a tree's nodes through `startPaneDrag`; a grid whose tree has no
@@ -8892,7 +8903,7 @@ the row over their groups, their background from the row's top to its bottom edg
 starts. Tabs stand at the band's bottom, their shape and height unchanged. Controls centre on the tabs except in a
 browser where the band's ⋯ centres on the full row like the account. Tabs and controls keep in the widest free
 span over the band's group, the window dragging from the band's empty parts, never from a tab. Tabs scroll in
-that span ("+n" lists those out of sight). Down, every band stays in its group as in any grid. Never one band
+that span. Down, every band stays in its group as in any grid. Never one band
 up and another down: the top edges stay
 aligned. A divider between two top groups reaches up through the row between their bands while they are up; a
 stacked split's first child keeps at least a band's room. The chips ignore it. A pane's body takes the row's height
@@ -8911,6 +8922,11 @@ it); `focused`; `insertBefore` (where a dragged tab would drop); `end` (`groupEn
 built-in one is an Elanor `Tabs.Tab`, held in `Tabs.Root` and `Tabs.List` by whatever band draws it. A replacement's
 look is its own, the title row's CSS (`.band[data-top-band]`, the clearances `--band-clear-left` and `-right` the grid
 writes on it) included. The chips on a phone are not tokens.
+
+`PaneTabMenu` (`pi.layout.tab-menu`) draws the ⋯ in a desktop band and on the phone's chips or session strip.
+Its `PaneTabMenuProps` provide the ordered `tabs`, the pane `shown` and the host's `onShow` and `onClose`.
+It lists the group's tabs on a desktop and all tabs in a sheet on a phone, marking the current tab and unseen
+ones. Close actions apply to the current tab and never close permanent tabs. A single permanent tab needs no menu.
 
 ```tsx
 self.contribute(Components, [componentOf(PaneTab, MyTab, { replaces: true })]);
@@ -8933,7 +8949,7 @@ shows its first given tab. Every change the person makes comes back as one edit 
 
 ```ts
 type PaneEdit =
-  | { kind: "activate"; pane: PaneId }                                          // a tab, a chip, a swipe, "+n"
+  | { kind: "activate"; pane: PaneId }                                          // a tab, a chip, a swipe, ⋯
   | { kind: "keep"; pane: PaneId }                                              // a pending tab kept: a double-click
   | { kind: "move"; pane: PaneId; paneGroup: PaneGroupId; before: PaneId | null } // into a band before a tab
   | { kind: "split"; pane: PaneId; paneGroup: PaneGroupId; edge: PaneEdge }      // onto a group's body near an edge
