@@ -1319,7 +1319,9 @@ self.contribute(SessionParts, [
 - `header` items show in the session's header, every plugin's, in plugin order. Each `side` entry is offered in the
   "+" menu after each pane's tabs (on a phone the "+" opens a bottom sheet after the strip's tabs). An entry with one
   tab is offered only while it isn't open. A pick opens a view as its placement says, from the pane whose "+" the person
-  used (below it, or beside it: a tab of the pane right of it, else a new pane to its right), else from the transcript, or wherever the person drags it. An entry that only opens at something (the File pane, at a file)
+  used: a tab of that pane, except from the transcript's pane, which stays the chat's alone (there below it, or beside
+  it: a tab of the pane right of it, else a new pane to its right); else from the transcript, or wherever the person
+  drags it. An entry that only opens at something (the File pane, at a file)
   takes `opens: "open"`: not in the menu; `placement` `"below"` opens it the first time under the transcript,
   `"grouped"` with its own other tabs, else in a pane of its own right beside the transcript. `tabs: "each"` gives it a tab per piece (the File pane: a tab per file, titled by
   `tabTitle`, the file's name); left out, one tab whose piece moves.
@@ -3621,7 +3623,7 @@ import { TallyKind } from "./contract.ts";
 
 To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
 as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
-targets take (target §18, "Mentions on a drag"): at the Pi's public origin once the page knows it (`usePublicHref`,
+targets take (target §18, "Mentions on a drag"): at the Pi's public base once the page knows it (`usePublicHref`,
 read once in the list and handed to its rows), the page's own address meanwhile, so the drag is never held back:
 
 ```tsx

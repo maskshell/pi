@@ -234,7 +234,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   row, all of them or none (`<PaneLayout extendIntoTitleBar />`); a session frame another app places never does.
   On a phone one view shows under a strip of tabs, Back from a view landing on Chat (target §20, "The session's area").
   Chat stays pinned as the open views scroll. The "+" sheet offers the same choices as the desktop menu.
-  The session's unopened things follow the side entries. Closing a tab returns its thing to the list.
+  The session's unopened things follow the side entries. Closing a tab returns its thing to the list. While there
+  are any, the "+" shows a dot (`UnopenedDot` in `add-view.tsx`), at phone and desktop.
   The area hands the grid its whole stored tree (a view whose
   entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id (`arranged`,
   `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden, while
@@ -496,7 +497,7 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   The model gives the view the sections in order, all the rows of a level (`level(held)`), its things (`things(...)`)
   and the rows' looks. `linkOf` gives the link to the row's target by id (`useLinks().href`). Dragging the link
   carries the mention `mentionOf` returns, and as its text the full address `addressOf` makes of the link (at the
-  Pi's public origin once the page knows it, `usePublicHref`; the page's own meanwhile). The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
+  Pi's public base once the page knows it, `usePublicHref`; the page's own meanwhile). The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
   `opensIn(row, facts)` names the app a place opens in. The model also supplies `settingsOf` and `model.menus`.
 
   For a menu, `levelsOf(row)` names the levels it holds while open. Those levels give the calls each tick grants.
@@ -607,8 +608,9 @@ card and its approval sheet show who would receive the role, for example **Role 
 Without transcript Read the session's name and link stay hidden; the role recipient is shown as an agent
 whose session name is unavailable. **Make…** opens the chosen kind's Make form. Its request title uses the
 kind's display name or the interface owner's heading. If neither is available, the title is **Make a thing**.
-Opening either sheet leaves the request pending. Requests raised by an agent from a tool place a card in
-the asking conversation, including types declared by plugins.
+Opening either sheet leaves the request pending. The sheet closes when the request shows your new answer
+or decline. The card stays in the conversation. A failed submission leaves the sheet open for retry.
+Requests raised by an agent from a tool place a card in the asking conversation, including types declared by plugins.
 
 While a sheet rechecks access, it hides the form and keeps your edits. If you still have access, you can
 continue where you left off. Closing the sheet discards those edits. In particular, reopening **Give role…**

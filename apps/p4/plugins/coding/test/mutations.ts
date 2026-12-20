@@ -331,7 +331,15 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (picked !== undefined) return openPicked({ ...grid, views, unseen }, pane, picked, options);",
 		replace: "",
 		tests: AREA_GRID,
-		fails: "the picked group split",
+		fails: "placed below: a tab of the picked group",
+	},
+	{
+		rule: "a view picked from the + menu of a group without the transcript is a tab of that group",
+		file: `${C}/area-grid.ts`,
+		find: "if (!picked.tabs.includes(TRANSCRIPT))",
+		replace: "if (picked.tabs.length < 0)",
+		tests: AREA_GRID,
+		fails: "placed below: a tab of the picked group",
 	},
 	{
 		rule: "the + menu offers an entry with one tab only while it isn't open",
@@ -1131,6 +1139,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 		fails: "the Pinned section draws nothing without pins",
+	},
+	{
+		rule: "only the reader's reply closes the session request sheet",
+		file: "plugins/things/request-card.tsx",
+		find: 'view?.youAnswered ? "answered" : undefined',
+		replace: 'view?.youAnswered || view?.outcome ? "answered" : undefined',
+		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		fails: "another person's reply leaves the request sheet open",
 	},
 	{
 		rule: "a Make request keeps its kind's draft mounted during a reread",

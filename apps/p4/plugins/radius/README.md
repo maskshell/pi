@@ -35,6 +35,11 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
   `radius-status`, `radius-login` (by device code; `{ "way": "browser" }` by the system browser), `radius-logout`, and
   `radius-pis` and `radius-open`, which list and open the owner's other Pis and the Pis shared with the owner through
   this Pi's sign-in (the bearer never leaves the Pi).
+- **Which Pi a Radius server id names**, for the desktop apps' `pi-look-up` (the host bridge's command, asked for a
+  deep link `<bundle id>://open/<server id>/<route>`): the Pi the sign-in lists with that id, the owner's own or one
+  shared with the owner, named as `radius-pis` names it; `signedOut` while the Pi isn't signed
+  in, `unreachable` while Radius can't be asked for the listing. An id the listing doesn't have, or that is no UUID,
+  is not the plugin's: another relay may know it.
 
 ## For agents
 
@@ -67,7 +72,7 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     you log out). An agent connected to another Radius account offers **Replace it with this Pi's account**.
 - **This device's Settings** (owners only): the same switch under "Radius".
 - Other Admins, and anyone seeing the settings from below, read the same without the controls.
-- **Radius models' Settings:** its models, "Models last refreshed" with Refresh (Manage), its prompt cache settings,
+- **Radius models' Settings:** its models, "Models last refreshed" with "Refresh models" (Manage), its prompt cache settings,
   and "Open Global → Radius" instead of a sign-in.
 
 ## Rules
