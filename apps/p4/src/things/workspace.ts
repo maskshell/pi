@@ -18,7 +18,6 @@
 // "The built-in workspace kinds").
 
 import {
-	arr,
 	bool,
 	EpochMs,
 	GroupId,
@@ -114,6 +113,9 @@ const Name = str({ min: 1, max: NAME_MAX });
 /** A make's request over the wire: the kind (a thing kind, or a workspace kind), the name, its input. */
 const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
 
+/** How long an invite link stays valid, in ms: a minute to 90 days (`Workspace.invite`'s `expires`). */
+export const InviteExpires = int({ min: MINUTE, max: 90 * DAY });
+
 /**
  * A workspace, held by anyone present there (target §8, §11): its info, what the caller may make here, the workspaces
  * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), its row's
@@ -124,15 +126,17 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
  * `archiveWorkspace`, `removeWorkspace` and `moveWorkspace` (a workspace right below; what a move would take is
  * `MovePreview`'s); Rename `setName` and `setOpensWith` (the workspace itself), `renameThing` and `setView` (things
  * here); Hide `hideThing` and `setShowsThings`; Share the plugin roles offered here (`roles`) and the people calls
- * (`setRole`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`, `removeGroup`; whom to give
- * a role is `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * (`setRole`, `setRoleExtra`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`,
+ * `removeGroup`; whom to give a role is `PickerList`'s); the internal tick `make` gives `makeThing` and
+ * `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
 	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`. 4: the row facts leave `info` for `activity`. 5: the
 	// plugin roles offered here (`roles`, given by `share`), which `setRole` checks `extras` against; `moveReport` and
 	// `invitePreview` leave for the objects `MovePreview` and `InvitePreview`, `InviteAgents`; a child row's `leaf`.
 	// 6: people with Request may raise a request. 7: a present child row's own access (`RowAccess`). 8: `inviteLink`.
-	version: 8,
+	// 9: `setRole` changes the rung only (no `extras`); `setRoleExtra` one plugin role.
+	version: 9,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
@@ -200,14 +204,22 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		 */
 		setShowsThings: method(obj({ shown: bool() })),
 		/**
-		 * Sets `party`'s row here, or on `thing` (living or coming down here: Admin on it too): `role` a rung, or `none`
-		 * (Remove from here); `extras` plugin roles. One row per party and place or thing, replaced. Refused: a party
-		 * the caller's pickers don't offer, a workspace-managed group outside its subtree, the owner's row at Pi, an
-		 * `extras` name named twice or one `roles` doesn't offer the party's audience here (on `thing`: its kind's)
-		 * unless the party's row there holds it already (`roleUnknown`: a rung change keeps a role whose kind went). A
-		 * row for a session's agents outside their session makes that session Private in the same commit.
+		 * Sets `party`'s rung here, or on `thing` (living or coming down here: Admin on it too): `role` a rung, or `none`
+		 * (Remove from here, its plugin roles with it). One row per party and place or thing; the plugin roles it adds are
+		 * kept, applied on the row as stored in the commit: its own row's there, else those the party has there from
+		 * elsewhere (an own row above, a group's) that `roles` offers its audience there. Refused: a party the caller's
+		 * pickers don't offer, a workspace-managed group outside its subtree, the owner's row at Pi. A row for a
+		 * session's agents outside their session makes that session Private in the same commit.
 		 */
-		setRole: method(obj({ party: Party, role: Role, extras: opt(arr(str({ max: 200 }))), thing: opt(ThingId) })),
+		setRole: method(obj({ party: Party, role: Role, thing: opt(ThingId) })),
+		/**
+		 * Adds plugin role `extra` to `party`'s row here, or on `thing` (`on`), or takes it off, keeping its rung and the
+		 * other plugin roles (as `setRole` keeps them); a party with no row of its own there gets one with its role
+		 * there; nothing is written for a role already as asked. Refused as `setRole`, and for a party with no role there
+		 * (`noRoleThere`), or an `extra`, on or off, that `roles` doesn't offer the party's audience here (on `thing`: its
+		 * kind's) and its row there doesn't hold already (`roleUnknown`).
+		 */
+		setRoleExtra: method(obj({ party: Party, extra: str({ max: 200 }), on: bool(), thing: opt(ThingId) })),
 		/** Removes `party`'s row here, or on `thing` ("Use inherited"). */
 		unsetRole: method(obj({ party: Party, thing: opt(ThingId) })),
 		/** Private: rows from above stop here (an Admin row from above passes). */
@@ -226,7 +238,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 				target: opt(obj({ thing: ThingId })),
 				role: Rung,
 				uses: opt(InviteUses),
-				expires: opt(int({ min: MINUTE, max: 90 * DAY })),
+				expires: opt(InviteExpires),
 				note: opt(Name),
 				group: opt(GroupId),
 			}),
@@ -239,7 +251,8 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		inviteLink: method(obj({ invite: str<InviteId>() }), union([obj({ url: str() }), nul()])),
 		/**
 		 * Ends invite link `invite`, made here, at once (a newcomer mid-sign-in included); `removePeople` also unsets the
-		 * rows it wrote (the people stay persons).
+		 * rows it wrote and removes the persons it made whom nothing else keeps. A session's agents take its people only
+		 * while the link is open and its people shown (`InviteLink`), checked in the commit (`linkNotOpen`).
 		 */
 		revokeInvite: method(obj({ invite: str<InviteId>(), removePeople: bool() })),
 		/** Makes a group this workspace manages; answers its id (no row: Share gives it one). */
@@ -267,6 +280,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 			gives: [
 				"roles",
 				"setRole",
+				"setRoleExtra",
 				"unsetRole",
 				"setPrivate",
 				"invite",
@@ -365,6 +379,7 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	},
 	roles: [],
 	make: undefined,
+	placeAtLeast: undefined,
 	override: false,
 	appliesOnlyBelow: false,
 	input: obj({}),

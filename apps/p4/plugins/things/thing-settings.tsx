@@ -6,7 +6,7 @@
 // The face shows at once, whole: hidden while its parts load (each drawn by its own plugin once its hold answers), at
 // most `DRAW_WAIT_MS`, so it never arrives in stages.
 
-import { Button, Switch } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import {
 	type Context,
 	type KeptFrom,
@@ -28,6 +28,7 @@ import {
 	RowList,
 	RowNote,
 	type SettingsManage,
+	SwitchRow,
 	ThingPart,
 	useAction,
 	useKindIcon,
@@ -312,8 +313,9 @@ function FromLine({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const held = useWorkspace(workspace, NO_READ);
-	// A lock's seed comes down everywhere: no Hide on it, nor while what the files fix loads.
-	const hideable = locked !== "loading" && !locked.has(row.thing);
+	// A lock's seed comes down everywhere: no Hide on it, nor while what the files fix loads; none below the rung its
+	// kind asks here.
+	const hideable = locked !== "loading" && !locked.has(row.thing) && row.places;
 	const hide = held.kind === "ready" && hideable ? held.held.can.hide : undefined;
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const kinds = useKindsData(["kinds"])?.kinds;
@@ -364,24 +366,15 @@ function FromLine({
 					<RowNote>{t("readOnlyFrom", place)}</RowNote>
 				)
 			) : (
-				<RowNote
-					data={{ "data-things-from-line": "hide" }}
-					end={
-						<Switch.Root
-							aria-label={t("hideFrom", place)}
-							checked={row.hidden}
-							data-things-hide={row.thing}
-							disabled={action.pending}
-							onCheckedChange={(hidden) =>
-								action.run((ctx) => hide.hideThing({ thing: row.thing, shown: !hidden }, ctx))
-							}
-						>
-							<Switch.Thumb />
-						</Switch.Root>
-					}
-				>
-					{overrideLine ? t("hideHere") : t("hideFrom", place)}
-				</RowNote>
+				<RowList data={{ "data-things-from-line": "hide" }}>
+					<SwitchRow
+						checked={row.hidden}
+						data={{ "data-things-hide": row.thing }}
+						disabled={action.pending}
+						label={overrideLine ? t("hideHere") : t("hideFrom", place)}
+						onChange={(hidden) => action.run((ctx) => hide.hideThing({ thing: row.thing, shown: !hidden }, ctx))}
+					/>
+				</RowList>
 			)}
 			<EditWhereItLives
 				from={row.from}
@@ -486,7 +479,7 @@ function Manage({
 	const name = names.thing(row.kind, row.name);
 	const startRename = useRenameStart();
 	const offers = (item: "move" | "delete") =>
-		move !== undefined && row.kept === null && face.manage.includes(item) && manage.includes(item);
+		move !== undefined && row.kept === null && row.places && face.manage.includes(item) && manage.includes(item);
 	const renames = row.letIn && rename !== undefined && startRename !== undefined;
 	const opens = row.letIn && manage.includes("opensWith") && choices.length > 0;
 	// A move changes who gets the thing: only who may share it moves it (`moveThing`'s check).
@@ -537,16 +530,18 @@ function Manage({
 			</RowList>
 			<ManageNote note={note} />
 			<ErrorLine text={action.error} />
-			{open === "move" ? (
+			{/* Drawn while its offer stands: one gone (a demotion) unmounts it, and its sheet's end closes it for good. */}
+			{open === "move" && moves ? (
 				<MoveDialog
 					from={workspace}
+					kind={row.kind}
 					moving="thing"
 					name={name}
 					onClose={() => setOpen(undefined)}
 					thing={row.thing}
 				/>
 			) : null}
-			{open === "delete" && move !== undefined ? (
+			{open === "delete" && deletes && move !== undefined ? (
 				<Confirm
 					name={name}
 					onClose={() => setOpen(undefined)}

@@ -70,6 +70,7 @@ export const catalog = {
 		disabledHere: "Hier deaktiviert",
 		hiddenHere: (count: number) => `Hier deaktiviert (${count})`,
 		showHere: "Aktivieren",
+		showHereNamed: (name: string, source: string) => `Aktivieren: ${name} (${source})`,
 		thisPi: "Dieses Pi",
 		ownersOnly: "nur Eigentümer",
 		noneFoundHere: "Nichts gefunden.",
@@ -254,9 +255,7 @@ export const catalog = {
 		revokeTitle: (name: string) => `„${name}“ widerrufen?`,
 		revokeText: "Niemand kann ihn mehr verwenden.",
 		revokePeople: (count: number) =>
-			count === 1
-				? "Auch die Person entfernen, die darüber beigetreten ist?"
-				: `Auch die ${count} Personen entfernen, die darüber beigetreten sind?`,
+			count === 1 ? "Auch 1 Person Zugriff entziehen" : `Auch ${count} Personen Zugriff entziehen`,
 		revokePeopleLine: (names: string) =>
 			`Für ${names} entfällt nur, was dieser Link gegeben hat: eine Rolle, die sie sonst haben, bleibt.`,
 		revokePeopleGroupLine: (names: string, group: string) =>
@@ -288,19 +287,18 @@ export const catalog = {
 			`${name} verliert den Zugriff auf ${place} und behält ${from}.`,
 		ownerNote: "Eigentümer erreichen jeden Ort.",
 		allGroups: "Alle Gruppen",
-		allGroupsLine: "Alle Gruppen in diesem Pi mit dem Ort, der sie verwaltet",
-		noGroupsYet: "Noch keine Gruppen. Über Teilen an einem Ort kannst du eine erstellen.",
-		managedByOwnersShort: "den Eigentümern",
+		loadingGroups: "Gruppen werden geladen…",
+		noGroupsYet: "Noch keine Gruppen. Erstelle eine Gruppe über „Teilen“.",
 		allLinks: "Alle Einladungslinks",
-		allLinksLine: "Alle offenen Einladungslinks in diesem Pi, nach Ort",
-		noLinksYet: "Keine offenen Einladungslinks.",
+		loadingLinks: "Einladungslinks werden geladen…",
+		allLinksLine: "Offene Links nach Ort, zuerst die mit dem nächsten Ablaufdatum.",
+		noLinksYet: "Keine offenen Einladungslinks. Erstelle einen Link über „Teilen“.",
 		allPeople: "Alle Personen",
-		allPeopleLine: "Alle Personen in diesem Pi mit den Orten, an denen sie eine Rolle haben",
+		allPeopleLine: "Zugriff und Anmeldungen für diesen Pi verwalten.",
 		noPeopleYet: "Bisher nur die Eigentümer.",
 		noRoles: "Keine Rollen",
 		rolesCount: (role: string, count: number) => (count === 1 ? role : `${role} · +${count - 1}`),
-		signInsLine: (count: number, at: number) =>
-			`${count === 1 ? "1 Anmeldung" : `${count} Anmeldungen`} · zuletzt verwendet ${formatTime(at, UNTIL)}`,
+		signInsLastUsed: (at: number) => `Zuletzt verwendet ${formatTime(at, UNTIL)}`,
 		signInsCount: (count: number) => (count === 1 ? "1 Anmeldung" : `${count} Anmeldungen`),
 		signIns: "Anmeldungen",
 		noSignIns: "Nicht angemeldet",

@@ -9,7 +9,7 @@
 // own row named "(you)"; then by role, owners first, then by name (`hereFirst`, `shareOrder`). Each row has its kind's
 // icon, its name, its role and where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's
 // sheet: its name (a link to its page where that admits the reader; on the reader's own row their account instead),
-// its role (the role menu for a Share holder, an owner's locked), where it is set, and why, its removal from here, and
+// its role (the role dropdown for a Share holder, an owner's locked), where it is set, and why, its removal from here, and
 // for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`) and Remove from this Pi
 // (`RemovePersonAct`). Past `FILTER_FROM` parties a filter by name above
 // the list; the list scrolls in a box of its own.
@@ -65,6 +65,7 @@ import { MachineOwnerLine, OwnerAct, RemovePersonAct, usePeopleActs } from "./pe
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { hereFirst, isHere, shareOrder } from "./share-order.ts";
+import { SharePartsAt } from "./share-parts.ts";
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
@@ -147,8 +148,6 @@ export const ShareRows = memo(function ShareRows({
 		share !== undefined && open?.kind === "add"
 			? {
 					home,
-					people,
-					roles,
 					share,
 					thing,
 					workspace,
@@ -167,6 +166,7 @@ export const ShareRows = memo(function ShareRows({
 			gap="large"
 		>
 			{headed ? <RowHeading>{t("share")}</RowHeading> : null}
+			<SharePartsAt slot="share" workspace={workspace} {...(thing === undefined ? {} : { thing })} />
 			<Stack align="stretch" gap="small">
 				<Stack align="center" direction="row" gap="auto" wrap="wrap">
 					<Heading level={3} size={5}>
@@ -405,10 +405,13 @@ function PartySheet({
 		INHERITED,
 	);
 	const inherit = inheritedHold.kind === "ready" ? inheritedHold.held.data.inherited : null;
-	// One write at a time (`run`: a second is busy): each is built from the row as last drawn, so a second one sent before
-	// the first's answer would undo it (a second extra role dropping the first).
+	// A group granting Admin on this same target can also mask a lower personal grant here.
+	const groupAdmin = inherit?.role === "admin" && inherit.from === (onThing ? null : workspace);
+	const selected = row.rowHere && row.from === null && row.role === row.set && !groupAdmin ? row.role : CURRENT;
+	// One write at a time (`run`: a second is busy): a plugin role's on or off is read from the row as last drawn, so a
+	// second press sent before the first's answer would ask for the same again.
 	const choose = (choice: RoleChoice) =>
-		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, offered, thing, ctx));
+		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
@@ -454,19 +457,16 @@ function PartySheet({
 							/>
 						)}
 						{editable ? (
-							<PickRow
+							<PickRow<Rung | typeof INHERIT | typeof CURRENT>
 								data={{ "data-things-party-role": row.partyKey }}
 								label={t("roleLabel")}
-								onPick={
-									action.pending
-										? undefined
-										: (value) =>
-												choose(
-													value === INHERIT ? { kind: "inherit" } : { kind: "rung", role: value as Rung },
-												)
-								}
+								onPick={(value) => {
+									if (value !== CURRENT)
+										choose(value === INHERIT ? { kind: "inherit" } : { kind: "rung", role: value });
+								}}
 								options={[
-									...RUNGS.map((rung) => ({ value: rung as string, label: t(RUNG_WORD[rung]) })),
+									...RUNGS.map((value) => ({ value, label: t(RUNG_WORD[value]) })),
+									...(selected === CURRENT ? [{ value: CURRENT, label: line } as const] : []),
 									...(inherit === null
 										? []
 										: [
@@ -478,10 +478,12 @@ function PartySheet({
 														// A row on the thing itself (a group's) is this place's.
 														fromWords(inherit.from === null ? placeName : origins.get(inherit.from)),
 													),
-												},
+												} as const,
 											]),
 								]}
-								value={row.role}
+								pending={action.pending}
+								presentation="dropdown"
+								value={selected}
 							/>
 						) : (
 							<ValueRow label={t("roleLabel")} value={role} />
@@ -491,6 +493,7 @@ function PartySheet({
 									<CheckRow
 										checked={row.extras.includes(extra.name)}
 										data={{ "data-things-party-extra": extra.name }}
+										disabled={action.pending}
 										key={extra.name}
 										label={text(extra.label)}
 										onChange={() => choose({ kind: "extra", role: extra.name })}
@@ -538,6 +541,13 @@ function PersonPiActs({ person, removeHere }: { readonly person: PersonId; reado
 
 /** The profile section of the person's own modal route: where the reader's own row leads. */
 const PROFILE = { kind: "profile" } as const;
+
+/**
+ * The dropdown ignores a pick of its selected value. A local Viewer can still be "Admin · from Global":
+ * rowHere says there is a row, not that it decides. Select the effective role as CURRENT in that case
+ * so picking "Admin" still grants it here. CURRENT itself never writes.
+ */
+const CURRENT = "current";
 
 /** Use inherited's value among the role's picks (no rung is named so). */
 const INHERIT = "inherit";

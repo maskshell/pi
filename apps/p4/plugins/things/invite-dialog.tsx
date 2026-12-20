@@ -46,7 +46,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useDialog, usePicker } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
-import { PublicAddressPartsAt } from "./contract.web.ts";
+import { PublicAddressPartsAt, SharePartsAt } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import styles from "./invite.module.css";
@@ -159,9 +159,11 @@ export function Invite({
 						</div>
 						<RowList>
 							<PickRow
+								pending={frozen}
+								presentation="dropdown"
 								data={{ "data-things-invite-role": role }}
 								label={t("inviteRole")}
-								onPick={frozen ? undefined : setRole}
+								onPick={setRole}
 								options={RUNGS.map((rung) => ({ value: rung, label: t(RUNG_WORD[rung]) }))}
 								value={role}
 							/>
@@ -181,9 +183,11 @@ export function Invite({
 								<>
 									<UsesRows frozen={frozen} onUses={setUses} uses={uses} />
 									<PickRow
+										pending={frozen}
+										presentation="dropdown"
 										data={{ "data-things-invite-valid": valid }}
 										label={t("expiresIn")}
-										onPick={frozen ? undefined : setValid}
+										onPick={setValid}
 										options={VALID.map(({ key }) => ({ value: key, label: validWords(key) }))}
 										value={valid}
 									/>
@@ -197,6 +201,7 @@ export function Invite({
 							</RowNote>
 						) : null}
 						<SessionMachines share={share} workspace={workspace} />
+						<SharePartsAt slot="invite" workspace={workspace} {...(thing === undefined ? {} : { thing })} />
 						<ErrorLine text={action.error} />
 						<Button
 							className={styles.create}
@@ -331,15 +336,12 @@ function UsesRows({
 	return (
 		<>
 			<PickRow
+				pending={frozen}
+				presentation="dropdown"
 				data={{ "data-things-invite-uses": uses.kind }}
 				label={t("inviteUses")}
-				onPick={
-					frozen
-						? undefined
-						: (kind) =>
-								onUses(
-									kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" },
-								)
+				onPick={(kind) =>
+					onUses(kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" })
 				}
 				options={[
 					{ value: "one", label: t("usesOne") },

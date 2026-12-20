@@ -67,7 +67,7 @@ const reads = (key: string) =>
 for (const viewport of [DESKTOP, PHONE])
 	describe(`a party's sheet in Share on stand-ins (${viewport.phone ? "phone" : "desktop"})`, () => {
 		it("locks the owner's row (Owner, no Role pick or removal) and offers no Use inherited without a row here", async () => {
-			page = await thingsProbe("share", {}, { tree: TREE, viewport });
+			page = await thingsProbe("share", {}, { tree: TREE, viewport, answers: () => null });
 			const owner = OWNER.partyKey;
 			await waitFor(() => assert.equal(reads(owner), "Owner · from Global"));
 			await page.user.click(await present(`[data-things-share] [data-things-share-row="${owner}"]`));
@@ -84,23 +84,62 @@ for (const viewport of [DESKTOP, PHONE])
 			const key = LEO.partyKey;
 			await page.user.click(await present(`[data-things-share] [data-things-share-row="${key}"]`));
 			await present(`[data-things-party-remove="${key}"]`);
-			await page.user.click(await present(`[data-things-party-role="${key}"]`));
-			await present('[data-pick-option="viewer"]');
+			await page.user.click(await present(`[data-things-party-role="${key}"] [role="combobox"]`));
+			await present('[data-open] [data-pick-option="current"][aria-selected="true"]');
+			assert.ok(document.querySelector("[data-pick-sheet]") === null);
 			assert.ok(document.querySelector('[data-pick-option="inherit"]') === null, "Use inherited needs a row here");
+			// Explicitly grant the same rung here, independent of the source.
+			await page.user.click(await present('[data-open] [data-pick-option="editor"]'));
+			await waitFor(() =>
+				assert.deepEqual(
+					page!.log.calls.map(({ method, args }) => ({ method, args })),
+					[{ method: "setRole", args: { party: leo, role: "editor" } }],
+				),
+			);
 		});
 	});
 
 /** Picks `option` from party `key`'s Role in its sheet, then closes the sheet. */
 async function choose(key: string, option: string): Promise<void> {
 	await page!.user.click(await present(`[data-things-share] [data-things-share-row="${key}"]`));
-	await page!.user.click(await present(`[data-things-party-role="${key}"]`));
-	await page!.user.click(await present(`[data-pick-option="${option}"]`));
-	await waitFor(() => assert.ok(document.querySelector("[data-pick-option]") === null, "picked"));
+	await page!.user.click(await present(`[data-things-party-role="${key}"] [role="combobox"]`));
+	await page!.user.click(await present(`[data-open] [data-pick-option="${option}"]`));
+	await waitFor(() => assert.ok(document.querySelector('[role="combobox"][aria-expanded="true"]') === null, "picked"));
 	await page!.user.keyboard("{Escape}");
 	await waitFor(() => assert.ok(document.querySelector(sheetOf(key)) === null, "closed"));
 }
 
 describe("a party's Role in Share on stand-ins (desktop)", () => {
+	it("lets a person receive an explicit Admin grant even when a group grants Admin here", async () => {
+		const kimRow = {
+			...shareRow(kim, "Kim", "admin", null),
+			inherited: { role: "admin", from: TEAM },
+		} as const;
+		const team = TREE.children![0]!;
+		page = await thingsProbe(
+			"share",
+			{},
+			{
+				tree: { ...TREE, children: [{ ...team, people: [...team.people!, kimRow] }] },
+				answers: () => null,
+			},
+		);
+		const key = kimRow.partyKey;
+		await page.user.click(await present(`[data-things-share] [data-things-share-row="${key}"]`));
+		const trigger = `[data-things-party-role="${key}"] [role="combobox"]`;
+		await waitFor(() => assert.equal(document.querySelector(trigger)?.textContent, "Admin in Team"));
+		await page.user.click(await present(trigger));
+		await present('[data-open] [data-pick-option="current"][aria-selected="true"]');
+		await present('[data-open] [data-pick-option="inherit"]');
+		await page.user.click(await present('[data-open] [data-pick-option="admin"]'));
+		await waitFor(() =>
+			assert.deepEqual(
+				page!.log.calls.map(({ method, args }) => ({ method, args })),
+				[{ method: "setRole", args: { party: kim, role: "admin" } }],
+			),
+		);
+	});
+
 	it("changes a rung here, changes a row from above by writing one here, uses the inherited one again, removes from here", async () => {
 		const anna = shareRow({ kind: "person", person: ANNA }, "Anna", "admin", null);
 		const kimHere = (role: "editor" | "viewer") => shareRow(kim, "Kim", role, null);
@@ -151,8 +190,8 @@ describe("a party's Role in Share on stand-ins (desktop)", () => {
 		assert.deepEqual(
 			page.log.calls.map(({ method, params, args }) => ({ method, params, args })),
 			[
-				{ method: "setRole", params: { workspace: TEAM }, args: { party: kim, role: "viewer", extras: [] } },
-				{ method: "setRole", params: { workspace: TEAM }, args: { party: leo, role: "participant", extras: [] } },
+				{ method: "setRole", params: { workspace: TEAM }, args: { party: kim, role: "viewer" } },
+				{ method: "setRole", params: { workspace: TEAM }, args: { party: leo, role: "participant" } },
 				{ method: "unsetRole", params: { workspace: TEAM }, args: { party: leo } },
 				{ method: "setRole", params: { workspace: TEAM }, args: { party: kim, role: "none" } },
 			],

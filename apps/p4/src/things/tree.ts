@@ -764,7 +764,7 @@ export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing
 	for (const { party } of c.roles.index("here").get(thing).values()) {
 		if (party.kind !== "group") continue;
 		const group = c.groups.get({ group: party.group });
-		if (group !== undefined && !usableAt(c, workspace, group.managedBy)) throw outsideSubtree(party, workspace);
+		if (group !== undefined && !usableAt(c, workspace, group.managedBy)) throw outsideSubtree(party);
 	}
 }
 
@@ -772,6 +772,21 @@ export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing
 export function livesHereRefusal(c: Reads, workspace: WorkspaceId, thing: ThingId): void {
 	if (c.things.get({ thing }) === undefined || c.places.get({ thing })?.workspace !== workspace)
 		throw notHere(thing, workspace);
+}
+
+/** Whether `thing` lives in `workspace` (a thing there, of that place): what a removal or a move from there acts on. */
+export function livesAt(c: Reads, workspace: WorkspaceId, thing: ThingId): boolean {
+	return c.things.get({ thing }) !== undefined && c.places.get({ thing })?.workspace === workspace;
+}
+
+/**
+ * Whether `thing` comes down to live workspace `workspace` from above (available in the workspace above, whatever its
+ * switch here): what a switch there acts on.
+ */
+export function comesDownTo(asks: Asks, workspace: WorkspaceId, thing: ThingId): boolean {
+	const found = lineOf(asks.reads, workspace);
+	if (found.kind !== "live") return false;
+	return found.line.parent !== NO_PARENT && asks.available(found.line.parent, thing) !== undefined;
 }
 
 /**
@@ -786,8 +801,8 @@ export function switchRefusal(
 	{ workspace, item, shown }: { workspace: WorkspaceId; item: Item; shown?: boolean },
 	locks: Locks,
 ): void {
-	const line = mustBeLive(asks.reads, workspace);
-	if (line.parent === NO_PARENT || asks.available(line.parent, item.thing) === undefined)
+	mustBeLive(asks.reads, workspace);
+	if (!comesDownTo(asks, workspace, item.thing))
 		throw invalid("args", `things: ${item.thing} does not come down to ${workspace} from above`, {
 			message: messages.message("fromAboveOnly"),
 		});
@@ -810,7 +825,7 @@ export function removeRefusal(
 	caller: Caller | undefined,
 ): void {
 	const row = c.things.get({ thing });
-	if (row === undefined || c.places.get({ thing })?.workspace !== workspace) throw notHere(thing, workspace);
+	if (row === undefined || !livesAt(c, workspace, thing)) throw notHere(thing, workspace);
 	if (row.fixed) throw fixedStays(thing);
 	const kept = keptFromColumns(row);
 	if (kept !== null && caller !== undefined && caller.kind !== "server") throw keptStays(thing, kept);

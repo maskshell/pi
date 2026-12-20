@@ -46,6 +46,14 @@ export const messages = codingPlugin.messages({
 		chooseAFolder: "Choose a folder…",
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
+		/** The start screen where the reader's role makes no session: its heading, then why and what to do instead. */
+		cantStartTitle: "You can't start a session here",
+		cantStartWhy:
+			"Your role here doesn't let you start sessions. Open what's shared with you from the sidebar, or ask someone with access here to give you a role.",
+		/** Under the why, where the reader may start a session elsewhere: the place picker follows. */
+		cantStartElsewhere: "Or start one somewhere you can:",
+		/** The place picker's words there, no place chosen yet. */
+		choosePlace: "Choose a place",
 		chooseModelFirst: "Choose a model first.",
 		/** The start screen closed while a send waited for the place to load: nothing was made. */
 		startClosed: "The start screen closed before this message was sent.",
@@ -69,7 +77,7 @@ export const messages = codingPlugin.messages({
 		sessionSettingsManage: "Manage",
 		search: "Search",
 		inbox: "Inbox",
-		inboxSubtitle: "Requests from your workspaces",
+		inboxSubtitle: "Requests from your agents",
 		inboxCount: (count: string, single: boolean) =>
 			single ? `Inbox, ${count} request waiting` : `Inbox, ${count} requests waiting`,
 		inboxBadgeOverflow: "99+",
@@ -109,14 +117,17 @@ export const messages = codingPlugin.messages({
 		// The rail's top row.
 		new: "New",
 		// The rail foot's things switch: what a press does.
-		showThings: "Show things",
 		hideThings: "Hide things",
+		showContent: "Show content",
+		showAllThings: "Show all things",
 		// The rail's Pinned section: its label, More for its next page.
 		pinned: "Pinned",
 		more: "More",
 		nothingArchived: "Nothing archived.",
 		// An open place with nothing to show, where its rows would start.
 		nothingHere: "Nothing here yet.",
+		// An open session with no things of its own, where its things would start.
+		noThings: "No things",
 		// An open place whose sessions all show in the Pinned section, in its rows' place.
 		inPinned: (count: number) => (count === 1 ? "1 session in Pinned" : `${count} sessions in Pinned`),
 		restore: "Restore",
@@ -146,7 +157,6 @@ export const messages = codingPlugin.messages({
 		open: "Open",
 		newIn: (name: string) => `New in ${name}…`,
 		rename: "Rename",
-		copyLink: "Copy link",
 		newThing: "New…",
 		openSettings: "Open settings",
 		// The row menu's key (`rail-keys.ts`), as the keys editor lists it.

@@ -68,9 +68,12 @@ export const Query = str({ max: QUERY_MAX });
  * config file (`kept`, `null`: nobody; a kept thing has no Delete or Move: target §8, "Kept things"), why device policy
  * holds it back (`blocked`, `null`: it doesn't; a manager's bare row says why beside Delete: target §4), whether the caller may
  * share it there (`shares`: Share here and Admin on it as seen from here, the rule `Workspace.setRole` and `invite`
- * check), so a page offers Share, Add people and invite targets exactly where the write accepts them, and the caller's
+ * check), so a page offers Share, Add people and invite targets exactly where the write accepts them, the caller's
  * ticks on it as seen from the list's workspace (`ticks`: sorted, each with every tick it gives, as its answer carries
- * them; for a hidden row those it would have shown; none on a row they aren't let in on).
+ * them; for a hidden row those it would have shown; none on a row they aren't let in on), and whether their role at the
+ * list's workspace reaches what its kind asks there to hide or show, move or remove one (`places`: its `placeAtLeast`,
+ * `placeShortfall`, the commit's rule; true for a kind asking none), so a page offers those exactly where the write
+ * accepts them.
  */
 export const ThingListRow = obj({
 	thing: ThingId,
@@ -88,6 +91,7 @@ export const ThingListRow = obj({
 	blocked: union([BlockSchema, nul()]),
 	shares: bool(),
 	ticks: arr(str()),
+	places: bool(),
 });
 
 /**
@@ -216,8 +220,9 @@ export type ShareBy = Static<typeof ShareBy>;
  * what it would have without it is `PartyInherited`'s, and who Private would stop `PrivatePreview`'s), whether
  * its page opens for the reader here (`opens`: as `Locate` admits it, by its own row on the path or, for a person,
  * through a group whose members the reader may see; never a session's agents), the plugin roles its own row on the
- * target adds (`extrasHere`, none without one: what a write there keeps beside the roles offered there, as `setRole`
- * checks), and whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
+ * target adds (`extrasHere`, none without one: what a rung change there keeps, `Workspace.setRole`, and the roles
+ * `setRoleExtra` takes there besides those offered), and whether it is an owner (`owner`: the locked Admin row at Pi,
+ * listed for every reader).
  */
 export const ShareRow = obj({ ...shareRowFields(), extrasHere: arr(str()), owner: bool() });
 
@@ -452,8 +457,8 @@ const From = oneOf("", "here", "above");
  * first holds, before Pi's id answers.
  */
 export const ThingsList = thingsPlugin.remote("things-list", {
-	// 3: a row's `kept`. 4: a row's `blocked`.
-	version: 4,
+	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
+	version: 5,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -466,8 +471,8 @@ export const ThingsList = thingsPlugin.remote("things-list", {
  * listing, `useManagedThings`).
  */
 export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
-	// 3: a row's `kept`. 4: a row's `blocked`.
-	version: 4,
+	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
+	version: 5,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -79,6 +79,7 @@ export const page = thingsPlugin.messages(
 			disabledHere: "Disabled here",
 			hiddenHere: (count: number) => `Disabled here (${count})`,
 			showHere: "Enable",
+			showHereNamed: (name: string, source: string) => `Enable: ${name} (${source})`,
 			thisPi: "This Pi",
 			ownersOnly: "owners only",
 			noneFoundHere: "Nothing matches.",
@@ -270,9 +271,7 @@ export const page = thingsPlugin.messages(
 			revokeTitle: (name: string) => `Revoke “${name}”?`,
 			revokeText: "Nobody can use it any more.",
 			revokePeople: (count: number) =>
-				count === 1
-					? "Also remove the person who came through it?"
-					: `Also remove the ${count} people who came through it?`,
+				count === 1 ? "Also revoke access for 1 person" : `Also revoke access for ${count} people`,
 			revokePeopleLine: (names: string) =>
 				`${names} lose only what this link added: a role they have otherwise stays.`,
 			revokePeopleGroupLine: (names: string, group: string) =>
@@ -306,19 +305,18 @@ export const page = thingsPlugin.messages(
 			ownerNote: "Owners reach every place.",
 			// This Pi's overviews for its owners (`pi-overviews.tsx`).
 			allGroups: "All groups",
-			allGroupsLine: "Every group in this Pi, with the place that manages it",
-			noGroupsYet: "No groups yet. A place's Share makes one.",
-			managedByOwnersShort: "the owners",
+			loadingGroups: "Loading groups…",
+			noGroupsYet: "No groups yet. Create a group in Share.",
 			allLinks: "All invite links",
-			allLinksLine: "Every open invite link in this Pi, by place",
-			noLinksYet: "No open invite links.",
+			loadingLinks: "Loading invite links…",
+			allLinksLine: "Open links by place, soonest to expire first.",
+			noLinksYet: "No open invite links. Create one in Share.",
 			allPeople: "All people",
-			allPeopleLine: "Everyone in this Pi, with where they have a role",
+			allPeopleLine: "Manage access and sign-ins for this Pi.",
 			noPeopleYet: "Nobody but the owners yet.",
 			noRoles: "No roles",
 			rolesCount: (role: string, count: number) => (count === 1 ? `${role}` : `${role} · +${count - 1}`),
-			signInsLine: (count: number, at: number) =>
-				`${count === 1 ? "1 sign-in" : `${count} sign-ins`} · last used ${formatTime(at, UNTIL)}`,
+			signInsLastUsed: (at: number) => `Last used ${formatTime(at, UNTIL)}`,
 			signInsCount: (count: number) => (count === 1 ? "1 sign-in" : `${count} sign-ins`),
 			signIns: "Sign-ins",
 			noSignIns: "Not signed in",

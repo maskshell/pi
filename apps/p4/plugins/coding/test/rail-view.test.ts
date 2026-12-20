@@ -145,7 +145,8 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				true,
 			);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-new]") === null`), true);
-			await browser.wait(seen("[data-command-menu-button] + [data-coding-inbox-entry]"));
+			await browser.wait(seen("[data-coding-rail-actions] [data-command-menu-button]"));
+			await browser.wait(seen("[data-coding-rail-foot] [data-coding-inbox-entry]"));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -887,7 +888,6 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 					"pi.coding.new",
 					"pi.coding.rename",
 					"pi.coding.move",
-					"pi.coding.copy-link",
 					"pi.coding.share",
 					"pi.coding.settings",
 					"pi.coding.archive",

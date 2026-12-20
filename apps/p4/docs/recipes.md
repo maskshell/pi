@@ -1467,6 +1467,39 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
   "this-pi", part: "acme.sync.account", order: 20, component: SyncAccountRow }])`, in This Pi (`slot: "this-pi"`,
   after the chrome's Plugins 10 and Policy 11 by `order`) or after Pi's things (`slot: "things"`).
 
+**Example: Coding tools.** Give the kind one body for Global and Session Settings. The hosts supply the title,
+navigation, origin and inherited actions. Don't add another drawer around the part. The tools plugin registers
+two components because editing an existing thing and choosing its initial values have different save rules:
+
+```tsx
+// plugins/tools/web.tsx
+thingPage(self, CodingToolsKind, {
+  title: messages.message("kindTitle"),
+  icon: TerminalIcon,
+  views: [],
+  configuration: true,
+  make: { component: CodingToolsMake },
+  settings: { component: CodingToolsSettings },
+  hiddenLine: messages.message("hiddenLine"),
+});
+```
+
+- In `CodingToolsSettings`, read live values with `useWatch`. Derive `const edit = readOnly ? undefined :
+  held.can.edit` before offering a write. An inherited copy may be read-only here even for someone allowed to edit
+  the original. Show the values without edit actions. Check locks too when the kind has lockable fields.
+- A switch changes one existing permission now. The Lines and Bytes limits each have their own `useAction(held)`
+  and send only their own field. A failure belongs beside that control, not in place of the whole list.
+  In `CodingToolsMake`, checkboxes change a draft; New here or Override here submits the initial choices together.
+  Use a labeled radio group for one choice when each alternative needs an explanation.
+- For a short list use `PickRow` with `presentation="dropdown"`; it opens at the row even on a phone.
+  Use `ModelPicker` with `variant="rows"` for model search and thinking. The long model list alone needs a
+  sheet on a phone. For folders use `LocationPicker` with `look="row"`: Browse stays in its command menu.
+  Picking calls `onChange` and closes the menu; cancel returns to the same page or drawer without writing.
+- For fields that must agree, validate and save one draft. Keep Save visible and disabled until dirty, submit the
+  same form on Enter in a single-line field, and keep refused edits for retry. A multiline editor keeps Enter for
+  line breaks. A short explanation can expand inline. Give an action a button, a destination a link, and a task
+  needing its own space a `RowSheet`. On close, check that focus returns to a usable control in the parent.
+
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
 screens"](apps.md#settings-screens).
 
@@ -1505,7 +1538,7 @@ Contribute your item to `CodingRailActions` (`/v1/web/coding`). It shows on ever
 
 Set `order` to place your item among the base items. The usual slots are 70-89. A tie puts your item after the
 base item. The roles rules decide which base items appear. Their slots are Pin or Unpin (sessions) 2, Open in 10,
-New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65 and Settings 90. Archive and Delete… always
+New 20, Rename 30, Move 40, Share 60, Disable here 65 and Settings 90. Archive and Delete… always
 come last, apart from the other items because neither can be undone.
 
 On a desktop, open the row's menu with a right click, ⋯ or Shift+F10 on a focused row. On a phone, use ⋯ only.
@@ -1715,10 +1748,11 @@ See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing
 
 ### I want to give a person a role, invite, and remove them
 
-Share (Admin) on a workspace gives `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup` and
-`removeGroup` (a group the caller manages) on its `Workspace`: a party (a person, a group, or one session's agents)
-given a rung here or on one thing here (`"none"` takes them out here and below), its row removed ("Use inherited"), and
-an invite link giving a rung, whose secret is only in its fragment. Hold the workspace as the person doing it and narrow
+Share (Admin) on a workspace gives `setRole`, `setRoleExtra`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`,
+`makeGroup` and `removeGroup` (a group the caller manages) on its `Workspace`: a party (a person, a group, or one
+session's agents) given a rung here or on one thing here (its plugin roles kept; `"none"` takes them out here and
+below, its plugin roles with it), a plugin role turned on or off (`setRoleExtra`), its row removed ("Use inherited"), and an invite link giving a
+rung, whose secret is only in its fragment. Hold the workspace as the person doing it and narrow
 by the tick.
 
 ```ts

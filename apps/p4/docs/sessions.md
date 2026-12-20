@@ -66,11 +66,12 @@ ticks are the per-session rights over the agents, each at the lowest rung that h
 
 A session's own agents are Editor of it (written with the session), so an agent may switch its own model; its maker is
 Admin of it; whoever has a role at or above it has the ticks of their rung (target §11): `(P, G, Editor)` on a project
-gives G Send, Stop and Configure on every session's agent below P. A session's own agents make, move, remove and
-rename in it, but hiding what comes down and editing or overriding Defaults are agents' only at Admin: a setup agent's
-(`(P, agent:Setup, Admin)`, which makes Setup Private). Agents sending to other sessions is not built yet
-([ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726)). Archiving the session needs Move on its
-parent (`archiveWorkspace`), never a tick on A.
+gives G Send, Stop and Configure on every session's agent below P. A session's own agents make, move, remove and rename
+in it, but hiding what comes down and editing or overriding Defaults are agents' only at Admin: a setup agent's
+(`(P, agent:Setup, Admin)`, which makes Setup Private). Send and Stop stay people's ticks: another session's agent
+reaches a session through the agent to agent plugin (`pi.agent-to-agent`), whose server code places its message as
+`{ kind: "agent", session, name }` and stops through `SessionControl`. Archiving the session needs Move on its parent
+(`archiveWorkspace`), never a tick on A.
 
 - **A is served on the server** (`thingServer` over the plugin's own store). Reading it never starts a worker: a header
   shows the model and run state of dozens of sessions for free.
@@ -319,8 +320,9 @@ built against an older version gets `contract_mismatch` and reloads.
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
 person: any of their sign-ins), never a holder of Stop: Stop withdraws every person's typed queued message at once,
 each kept in the conversation's `ReturnsDoc` (`stop.ts`) until a composer of its sender's takes it back into the draft,
-in queue order, on any device (`transcript/taken-back.ts`); agents' and plugins' inputs and a widget's send stay queued
-for the next run (Durable's `onAbort: "keep"`). A person's own message is theirs alone. The session's own worker and
+in queue order, on any device (`transcript/taken-back.ts`); the session's own agents' messages, plugins' inputs and a
+widget's send stay queued for the next run (Durable's `onAbort: "keep"`); another session's agent's message is dropped
+(its sender can send again). A person's own message is theirs alone. The session's own worker and
 the server are refused, as for `submit`.
 
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
@@ -679,6 +681,13 @@ With more than one person in a session, people talk to each other in its transcr
 ([ERNDL-952 Chat mode](https://linear.app/earendil/issue/ERNDL-952)). Whom a message goes to is the sender's own
 choice, not the session's: two people may be in different modes at once.
 
+- **When chat is available** (`useOtherSender` in `transcript/chat-mode.tsx`): only in the main conversation when
+  another person has Send on the session's agent thing. An offline participant counts; a viewer, an agent or an empty
+  group does not. `ChatMember` checks the actual grants of the people listed in Share and of group members,
+  starting with one per group and checking further only where needed. Without another sender the switch and alternate
+  send actions disappear and sends go to Pi. Sharing again restores the person's choice. If that choice is chat,
+  the field stays editable while access loads, but Send and its shortcuts wait for a known recipient. Nothing is
+  queued: the person presses Send once the check finishes.
 - **The choice** (`transcript/chat-mode.tsx`): per person, session and device, a stored page slot. It is decided once,
   the first time the person's composer shows the session's main conversation: on when someone else is here then
   (`SessionPresence`, waiting until it counts the reader), off when they are alone. From then on only the person

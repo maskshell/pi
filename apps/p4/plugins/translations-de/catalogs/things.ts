@@ -55,16 +55,19 @@ export const catalog = {
 		ownerRow:
 			"Die Rolle eines Eigentümers in Global ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
 		roleUnknown: "Diese Rolle wird hier nicht angeboten.",
+		noRoleThere: "Sie haben hier keine Rolle: Gib ihnen zuerst eine.",
+		linkNotOpen:
+			"Dieser Link ist nicht mehr offen, daher lässt sich nicht zeigen, wen er gebracht hat: Widerrufe ihn, ohne Personen zu entfernen.",
 		leafHoldsNoWorkspaces: "Dies kann keine Arbeitsbereiche enthalten.",
 		appliesOnlyBelow:
 			"Dies gilt nur für Arbeitsbereiche, die darunter erstellt werden, und dieser Ort enthält keine.",
 		mayNotMake: "Du darfst dies hier nicht erstellen.",
 		makePeopleOnly: "Nur Personen erstellen dies: Bitte eine Person darum.",
 		makeAgentsNoUse: "Agenten können diesen Typ nicht verwenden und erstellen ihn daher nicht.",
-		makeNeedsViewer: "Dafür ist hier die Rolle Betrachter erforderlich.",
-		makeNeedsParticipant: "Dafür ist hier die Rolle Teilnehmer erforderlich.",
-		makeNeedsEditor: "Dafür ist hier die Rolle Bearbeiter erforderlich.",
-		makeNeedsAdmin: "Dafür ist hier die Rolle Admin erforderlich.",
+		needsViewer: "Dafür ist hier die Rolle Betrachter erforderlich.",
+		needsParticipant: "Dafür ist hier die Rolle Teilnehmer erforderlich.",
+		needsEditor: "Dafür ist hier die Rolle Bearbeiter erforderlich.",
+		needsAdmin: "Dafür ist hier die Rolle Admin erforderlich.",
 		oneHere: "Dieser Ort hat bereits eines: Bearbeite es.",
 		notWorkspaceBelow: "Dies ist kein untergeordneter Arbeitsbereich.",
 		stillMaking: "Dies wird noch eingerichtet. Versuche es gleich noch einmal.",

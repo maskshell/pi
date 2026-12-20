@@ -7,6 +7,7 @@
 // authors import only `/v1`; the things layer's tests (`test/things/`) import `/v1` first (testing.md).
 
 import { thingsPlugin } from "./plugin.ts";
+import type { Rung } from "./rungs.ts";
 
 /** The things layer's messages, by key. */
 export const messages = thingsPlugin.messages({
@@ -64,15 +65,17 @@ export const messages = thingsPlugin.messages({
 		staysPrivate: "This stays Private while its agents have a role outside it.",
 		ownerRow: "An owner's role in Global comes with being an owner: it can't be changed here.",
 		roleUnknown: "This role isn't offered here.",
+		noRoleThere: "They have no role here: give them one first.",
+		linkNotOpen: "This link is no longer open, so whom it brought can't be shown: revoke it without removing people.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
 		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",
 		makePeopleOnly: "Only people make this: ask a person.",
 		makeAgentsNoUse: "Agents can't use this kind, so they don't make it.",
-		makeNeedsViewer: "This needs Viewer here.",
-		makeNeedsParticipant: "This needs Participant here.",
-		makeNeedsEditor: "This needs Editor here.",
-		makeNeedsAdmin: "This needs Admin here.",
+		needsViewer: "This needs Viewer here.",
+		needsParticipant: "This needs Participant here.",
+		needsEditor: "This needs Editor here.",
+		needsAdmin: "This needs Admin here.",
 		oneHere: "This place already has one: edit it.",
 		notWorkspaceBelow: "This is not a workspace below this one.",
 		stillMaking: "This is still being set up. Try again in a moment.",
@@ -195,3 +198,14 @@ export function refusalKey(error: unknown): unknown {
 	return (error as { readonly details?: { readonly message?: { readonly key?: unknown } } } | undefined)?.details
 		?.message?.key;
 }
+
+/**
+ * The message of a write below the rung it needs (a make, `make.ts`; a hide, move or removal a kind's `placeAtLeast`
+ * asks, `checks.ts`): one per rung, each worded whole (translations name the rung).
+ */
+export const NEEDS_RUNG = {
+	viewer: "needsViewer",
+	participant: "needsParticipant",
+	editor: "needsEditor",
+	admin: "needsAdmin",
+} as const satisfies Readonly<Record<Rung, string>>;

@@ -10,7 +10,7 @@ of a message. Each is a configuration a place sets for the sessions below it.
   no length limit. They add up: every one from Global down reaches a session's agents, the farthest place's first,
   each place's by name, unless one is disabled at a place on the way. Any number per place; none ships.
 - **AGENTS.md files** (`pi.prompt.agents-files`, a configuration): three switches, all on unless set, for which files
-  reach the prompt: This Pi's machine (global), the session's machine (global), and From the working folder up. Pi has
+  reach the prompt: This Pi's machine (global), the session's machine (global), and Working folder and parents. Pi has
   one, seeded at Global (fixed there); a nearer one replaces it for its subtree (Override here).
 - **Skills** (`pi.prompt.skills`, a configuration): two switches, User skills and Project skills, for the skills offered
   to the agents. Seeded at Global; Override here.
@@ -64,11 +64,10 @@ description: Cut a release: bump the version, write the changelog, tag.
 
 - A place's Settings, under Instructions ("What the agents here are told, inherited ones first."): the instructions
   in effect, each opening its editor in a sheet; it saves as you type.
-- Under AGENTS.md files, Skills and Prompt templates: the switches, each saved at once, and below them what an agent
-  there gets: in a session "This session's agent gets:" (where its main conversation works now), at a project or Global
-  "New sessions here get:" (where new sessions there start; for templates "This session offers:" and "New sessions
-  here offer:"), with each file's full path; skills and templates also list what was "Left out:" and why (no
-  description, a name taken, a name `/` can't type).
+- Under AGENTS.md files, Skills and Prompt templates, each switch saves immediately. The lists show the files, skills
+  or templates for this session (where its main conversation works now) or for new sessions (where they start at a
+  project or Global). Each file has its full path. Skills and templates show their source and list skipped files
+  separately with the reason (no description, a name taken, a name `/` can't type).
 - In the composer, `@` lists the skills where the agent works; `/` at the very start of a message lists the prompt
   templates, a pick inserting `/name ` with its arguments typed after it.
 - Disable here on AGENTS.md files, Skills or Prompt templates: none are read or offered at that place and below.
