@@ -130,13 +130,16 @@ Rules: [page.md](page.md) "Phone and desktop" (panes); target-api §21 "The pane
 | `AnswerFoot { answer, time, quote, arrived, copy, quoteButton, timeNode, BuiltIn }` | the whole row under a finished answer, its spacing under the text included: the data (`answer.key`, `answer.markdown`, `time.dateTime`, `time.label`, `quote()`), the built-in pieces (`copy`, `quoteButton`, `timeNode`) and the built-in row | token |
 | `ComposerFooterView { pickers, location, figures, BuiltIn }` | the session composer's footer row: the model pickers, where the conversation works (the computer icon), the figures; `<BuiltIn {...props} location={null} />` drops the icon | token |
 | `Transcript`, `SessionComposer`, `Composer`, `AttachDrop`, `TranscriptColumn`, `TranscriptDock`, `WorkingMark`, `SenderLine`, `PathChip`, `ThingItem`, `MessageMention`, `SessionCommands` | the transcript's parts, each swapped alone | token |
+| `TranscriptEntryLink { session, conversation, entry, children }` | One provider serves the whole page. Replace Coding's default with `componentOf(TranscriptEntryLink, MyLink, { replaces: true })`. Return `children(href)` synchronously for every visible committed entry, using the IDs without fetching data. Callers check `useComponent(TranscriptEntryLink)` before offering actions that require links. | token |
 | `entryRenderer(self, Entry, Render)` (`EntryRenderers`) | how another plugin's entry kind draws in a transcript | registry |
 | `toolCard(self, tool, card)` (`ToolCards`) | a tool call's card | registry |
 | `SessionParts`: `{ slot: "header", part, component }`, `sidePart({ token, title, icon, component, … })` | an item of a session frame's header; a view of a session's area ("+" menu, `useSessionSide().open`) | registry |
 | `composerPart(self, part)` (`ComposerParts`) | the composer's parts by `slot`: `controls` (beside Send), `footer` (the row below the field), `below` (chips under the frame), `suggestions` (a trigger's list: mentions or text), `attach` (how files attach) | registry |
 | `useSessionSide()`, `useOpenConversation()` | the session's area around the caller (open a view); open a subagent's conversation | hook |
 | `SessionMark`, `SessionLocation`, `LocationPicker`, `FirstLogin`, … | a session's status mark; where it works; the folder picker | token |
+| `ConversationPicker { session, value, onPick }` | a side pane's choice of the conversation it shows (the Files and Changes panes); nothing without subagents | token |
 | `useConversationLocation(session, conversation)` | where a session's conversation works (`chosen`: machine id and folder) | hook |
+| `usePaneConversations(session)` | the conversations a side pane can show: the main one, then each subagent not archived (`kind`, `conversation`, a subagent's `name`) | hook |
 | `SubagentsBar`, `SubagentPane`, `ConversationCommands` | the subagents' summary above the composer; a subagent's view | token, side part |
 
 ```tsx
@@ -158,7 +161,7 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |
 | `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |
 | `SignInForm`, `SignInPress`, `RestoreBackup`, `ShowAround`, `RadiusMark`, `RadiusSignIn`, `RecoveryKeyRow` | `/v1/web/<plugin>` | their plugins' forms and marks |
-| `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`) |
+| `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`; the Changes pane at a conversation's key, the Files pane at `{ conversation?, spot? }`) |
 
 ## Recipes
 

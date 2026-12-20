@@ -655,7 +655,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - **Select all takes a pane's region** (`data-selectable`): Cmd+A (Ctrl+A) outside a field selects the focused pane's
   selectable content alone, never the whole page, through the layout's Select all (`pi.layout.select-all`, target
   §21). A view marks the element holding what Select all should take with `data-selectable` (the transcript's rows,
-  `list/virtual-list.tsx`, the rows drawn; a document's version; a file viewer's text), the one region of its content a
+  `list/plain-list.tsx`, the rows drawn; a document's version; a file viewer's text), the one region of its content a
   person would copy whole, its selection opted in as above. Each pane handles the command in its own scope while it
   holds a region (`SelectAllCommand`, `plugins/layout/pane-commands.tsx`), taking the region around the focus, else its
   first (a pane's body takes the focus from a press on nothing focusable); in a pane without one, and in a field, the
@@ -694,9 +694,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   names itself with `TitleBarTitle { title, subtitle?, icon? }` after the items. The title truncates in the room the
   items leave. On a standalone phone the bar shows `subtitle / title` on one line. The subtitle takes at most a third
   of that room. At 11rem or less it disappears with the slash. Below 4rem only the icon remains, so an active session
-  keeps its status mark. Other separate bars put the subtitle below the title, drop the icon below 8rem and hide the
-  whole title below 4rem. In a shared desktop row the title takes its content's width up to eight large control heights
-  (20rem) and truncates without either cutoff. Below one large control's height (2.5rem) it omits the subtitle. The latest
+  keeps its status mark. Other bars show no subtitle, the title alone centred on the bar; a separate one drops the icon
+  below 8rem and hides the whole title below 4rem. In a shared desktop row the title takes its content's width up to
+  eight large control heights (20rem) and truncates without either cutoff. The latest
   mounted title shows; with none the bar has no title. Both items and titles render where you declare them, so they
   keep your context. The bar shows the items in tree order, your frame's before
   your screen's; what doesn't fit folds into ⋯ from the end, the deepest and last declared first, at both widths: no
@@ -824,10 +824,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then; one that follows its end itself (a transcript) marks itself `data-follows-end`, and is only told so for a frame (`data-restoring="end"`): it owns its position and puts itself there, unless a message it reveals for this visit takes the place (followed by the chrome as its content grows, a running turn would keep it restoring). A
   scroller in a sheet or a popup (a portal outside the main area) is not kept: Back closes it.
 - **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
-  again (a virtual list's rows, estimated until drawn; rows loaded anew) carry `data-scroll-anchor="<a key stable for
+  again (a list's rows drawn anew, or loaded anew) carry `data-scroll-anchor="<a key stable for
   the row>"`. The chrome keeps the rows the scroller showed with their offsets, and on Back puts the first of them drawn
   at its offset again, however the rows above it measure now. A list that places itself must do two more things (the
-  transcript's list, `plugins/transcript/list/virtual-list.tsx`, does both). First, yield while the chrome puts it back:
+  transcript's list, `plugins/transcript/list/plain-list.tsx`, does both). First, yield while the chrome puts it back:
   the scroller carries `data-restoring` meanwhile (`"end"` while it goes to its end, which such a list follows anyway);
   otherwise it neither follows its end nor keeps its rows in place by hand, and a scroll then is the reader's place, not
   one to undo. Second, bring in the row it is put back by: while none of the rows is drawn, the scroller carries
@@ -837,9 +837,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
   Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
 - Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, full-screen drawer below); every
-  dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
-  (`plugins/things/sheet-frame.tsx`). A phone sheet only as tall as its content uses Elanor's `Drawer` with
-  `Drawer.Backdrop`, never a fixed panel of its own. Use `useSheet` for Back and let the drawer handle outside presses,
+  dismissal calls `onClose`, which is your `sheet.close()`. The full-screen phone frame's `[data-sheet-close]` is a
+  labeled Close button (`plugins/things/sheet-frame.tsx`). A phone sheet only as tall as its content uses Elanor's
+  `Drawer` with `Drawer.Backdrop` and a drag handle. Use `useSheet` for Back and let the drawer handle outside presses,
   swipes, Escape and focus (`plugins/things/row-sheet.tsx`). For form fields wrap the portal in
   `Drawer.VirtualKeyboardProvider` and keep the drawer above the keyboard (`plugins/home/act.tsx`).
 - **A question before an act**: a row's act asks in place, `ConfirmPopover {

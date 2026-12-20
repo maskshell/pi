@@ -53,8 +53,14 @@ export const messages = terminalsPlugin.messages({
 		exited: (code: number) => `Exited with code ${code}`,
 		exitedUnknown: "Exited",
 		startAgain: "Start again here",
+		/** The footer's Fit: the terminal takes this view's size (another page sized it, or this one's box changed). */
+		fit: "Fit to window",
+		fitTitle: "Size the terminal to this window",
 		/** The footer's state of a live terminal. */
 		running: "Running",
+		/** The footer of a terminal the person may watch but not use (Read alone on its machine), and why. */
+		watching: "Watching only",
+		watchingWhy: "Only people who can edit this session type in its terminals.",
 		/** A machine's terminals in its Settings. */
 		noKept: "No terminal of this Pi runs on this machine.",
 		keptInSessions: "Terminals in sessions",

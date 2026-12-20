@@ -172,7 +172,7 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   behind ☰, the coding app's one title bar item (a `TitleBarItem`, starting the bar's row). In the shared phone
   bar (`useSharedPhoneBar()`), Coding gives the bar its sidebar button through `usePhoneNavigation` instead.
   The button goes before the host's switcher.
-- **The rail's foot** (`coding/rail-foot.tsx`) keeps a monochrome Pi mark at the bottom left, a link to Home (`/`,
+- **The rail's foot** (`coding/rail-foot.tsx`) keeps the Pi mark in its brand colours at the bottom left (Mario, 2026-12-20), a link to Home (`/`,
   tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail.
   Things and Settings sit at the right on an expanded desktop and in the
   phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account
@@ -566,9 +566,12 @@ The containing workspace's name appears beside the title for sessions outside Gl
 lists nearby sessions by recency.
 Documents keep the scope of their mention source.
 
-Choose **Search messages for “…”** to search readable messages across sessions. The menu carries the query
-into the **Search messages** page, where the reader can edit it. Choosing **Search messages…** in the empty
-menu starts with a blank field. Only this page queries the message index. A result shows the session title
+The Session search plugin contributes **Search messages for “…”** to Cmd+K when an app can open transcript
+entries. Coding provides this through `TranscriptEntryLink`. The rail button and session title matches still
+work with Session search off. Choose the command to search readable messages across sessions.
+The menu carries the query into the **Search messages** page, where the reader can edit it.
+Choosing **Search messages…** in the empty menu starts with a blank field. Only this page queries the
+message index. A result shows the session title
 followed by the visible parent path, if any. This heading stays on one line. Hovering reveals the full heading
 when it ends in an ellipsis. Below it, up to two lines of the message show matches in bold. If the first match
 would be cut off, the excerpt starts at that match. Older messages may be missing.

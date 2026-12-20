@@ -468,6 +468,51 @@ Test: `rc-tally/test/server.test.ts`, "who gets what".
 
 See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-roles-who-may).
 
+### I want a tick read at the place my thing is opened through
+
+A thing from above (living at Pi, opened in a project or a session) gives at most Participant through the place below
+(target §11): an Editor of a project without a role at Pi is Participant on it there, as is someone invited to one
+session. A tick that should follow the role at the place itself (hands-on use of a machine: the project's Editors yes,
+a session's invited Participants no) is declared `here: true`. Through a place below the thing's own, the caller gets
+the ticks of their capped role on the thing and the `here` ticks of their role at that place, uncapped; at the thing's
+own place nothing changes; a None on the thing or no presence at the place gives nothing.
+
+```ts
+// environments/contract.ts: the machine interface
+  ticks: {
+    read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
+    use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: editor, here: true },
+    work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
+  },
+```
+
+- A here tick gives no member of its kind, only other ticks, nor a member through the ticks it gives (refused at
+  declaration): a member would let a place's Editor change or read the thing for everyone where it lives. It is a
+  flag: the code that acts on it reads it from the caller's answer at the place it serves, and enforces what it means.
+- Read it from the answer at the place your object is held for, never from a role: `givesTo(self, workspace, caller)`
+  (an admission, live) or `Things.answerOf` (a call). A machine's is `machineAccess(caller, answer)`
+  (`/v1/server/environments`): `"use"` (Use, or an agent's Work), `"read"` (Read alone), `"none"`.
+
+```ts
+// a plugin's server object held for `workspace` (a sketch): what its caller may do on `machine` there
+import { forbidden } from "@earendil-works/p4/v1";
+import { machineAccess, machineAnswer } from "@earendil-works/p4/v1/server/environments";
+
+const access = machineAccess(caller, await machineAnswer(things, workspace, machine, caller, ctx));
+if (access === "none") throw forbidden("acme: no machine here");
+// "use": hands-on (run, write, browse anywhere); "read": watching only (show, never act)
+const handsOn = access === "use";
+```
+
+- `here` is the things layer's live data, like `atLeast`: no part of an interface's identity, so changing it (or a
+  rung) is no new interface or kind version; the kind's next registration records it.
+
+Test: `test/things/here-ticks.test.ts` (a lathe at Pi: Admin, a project's Editor, a session's Participant and Editor, a
+None on the thing, no presence, a Private place); the machine's: `plugins/sessions/test/session.test.ts`, "a project's
+Editor with no row at Pi".
+
+See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-roles-who-may).
+
 ### I want to say who may make one, and what a make hands over
 
 `make: { atLeast, for? }` says who may make things of the kind: the rung the maker needs where it is made (one, or one
@@ -926,6 +971,77 @@ import { ManualMeter } from "./contract.ts";
 Test: `rc-gauge/test/server.test.ts`, "is held through the interface by server code".
 
 See: target [§7](target-api.md#7-interfaces-one-contract-many-kinds).
+
+### I want my plugin to work on a machine for a person
+
+A person reaches a machine at a place by their ticks on it there (`machineAccess`): Use reaches all of it, Read alone
+only the place's folders and the place's uploads folder (`<machine uploads>/<workspace>`); a session's agents with Work
+reach all of it, as Use. Which folders a place has is its kind's plugin's to say: it serves a folders source and
+contributes it to `pi.files`' `PlaceFolders` (a session's: where its main conversation and each subagent not archived
+work); `PlaceFoldersOf { workspace, machine }` follows every source for a place, live, a sorted set. Files, the Changes
+pane and the prompt lists check through the helpers of `@earendil-works/p4/v1/server/files`; a plugin of your own that
+reads a machine for a person uses the same ones and reaches the machine only after them.
+
+```ts
+// a sketch: an object held for `{ workspace, machine, path }`, its admission carrying the reach
+import { allow, deny } from "@earendil-works/p4/v1";
+import { callerOfPrincipal, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
+import { placeReach, reachablePath } from "@earendil-works/p4/v1/server/files";
+
+host.serve(
+	Notes,
+	({ workspace, machine, path }, _principal, { reach }, self) => {
+		const things = self.get(Things, {});
+		const keep = self.registry(MachineConnections);
+		return {
+			read: async (_args, ctx) => {
+				const at = await reachMachine(things, keep.value, workspace, machine, ctx);
+				if (at === undefined) throw gone();
+				// Links followed, then checked: for Read only in the place's folders or its uploads folder
+				// (`outsideFolders` else), for Use anywhere.
+				const real = await reachablePath(at, reach, workspace, path, ctx);
+				return { text: must(await at.env.readTextFile(real, ctx)) };
+			},
+		};
+	},
+	{
+		// The reach (`use`, or `read` with the place's folders) is the allowed value: a change of it admits afresh.
+		admit: (params, principal, self) =>
+			self.derive([placeReach(params, callerOfPrincipal(principal), self)], ([reach]) =>
+				reach.kind === "none" ? deny(reach.denial.text, reach.denial.message) : allow({ reach }),
+			),
+	},
+);
+```
+
+- `placeReach(at, caller, self)` is for an admission, live: a role changed, the session moved, a subagent archived or a
+  place kind's source installed later each change the reach, so Chord admits afresh, a denied caller too. It reaches
+  no machine (the place's folders come from `PlaceFoldersOf`); the uploads folder is read at each check.
+- `placeReachNow(things, at, caller, ctx)` is the same for a call that names its machine (`Vcs`: a location per call);
+  `reachablePath(at, reach, workspace, path, ctx)` is the check before each use of a path, and `inFolders(folders,
+  path)` the plain test of a path (a placed one, or one as typed where the machine can't be asked).
+- A path outside is refused the same whether it exists or not (never tell a person with Read what exists there), and
+  only after its links are followed: check the resolved path, never the one typed alone.
+- A place kind of your own gives its folders by a source: a local of `PLACE_FOLDERS_SOURCE`'s shape (`folders`
+  followed), contributed by kind. Every source is asked for every place, so it answers `[]` for a workspace not of its
+  kind; read what decides the folders whole (no capped read: a lost row may put another folder in its place):
+
+```ts
+// a place kind's plugin, server facet
+import { PLACE_FOLDERS_SOURCE, PlaceFolders } from "@earendil-works/p4/v1/server/files";
+
+export const ShopFolders = shopPlugin.local("place-folders", PLACE_FOLDERS_SOURCE);
+
+host.serve(ShopFolders, ({ workspace, machine }, self) => ({ folders: shopFolders(workspace, machine, self) }));
+self.contribute(PlaceFolders, { kind: Shop.name, source: ShopFolders });
+```
+
+Test: `plugins/files/test/server.test.ts`, "a session's participant"; `plugins/sessions/test/place-folders.test.ts`
+(the session's source); `plugins/vcs/test/vcs-object.test.ts`, "a session's participant".
+
+See: [`plugins.md`](plugins.md) §3, "No access check"; the recipe above, "I want a tick read at the place my thing
+is opened through".
 
 ---
 
@@ -3135,12 +3251,12 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
   for one opening a popup of its own (`aria-haspopup`).
 - In a hosted view (a pane's view) an item renders nothing: only the page's top view fills the bar.
 - `TitleBarTitle { title, subtitle?, icon? }` names the screen in the bar after the items: a heading, the icon before
-  it, the title on the bar's text baseline, the subtitle in the secondary colour. Give any content. The title takes
-  only the room the items leave, never making one fold. On a standalone phone `subtitle / title` shares one line.
-  The subtitle and slash disappear at 11rem or less of room, the heading below 4rem. Other separate bars put the
-  subtitle under the title, drop the icon below 8rem and hide the whole title below 4rem. These widths are the
-  title's own, not the viewport's. A shared desktop row lifts the title to fit the subtitle, takes the content's
-  width up to eight large control heights (20rem) and truncates without either width cutoff.
+  it, the title centred on the bar. Give any content. The title takes only the room the items leave, never making one
+  fold. Only a standalone phone shows the subtitle, in the secondary colour: `subtitle / title` on one line. The
+  subtitle and slash disappear at 11rem or less of room, the heading below 4rem. Other bars show no subtitle; a
+  separate one drops the icon below 8rem and hides the whole title below 4rem. These widths are the title's own, not
+  the viewport's. A shared desktop row takes the content's width up to eight large control heights (20rem) and
+  truncates without either width cutoff.
   The latest mounted title shows; with none the bar has no title. Give one only where nothing else on screen names
   what shows: the coding app's rail selects the session or the focus, so it gives a title only while the rail is out
   of view (a phone, a collapsed sidebar: `plugins/coding/screen-title.tsx`).
@@ -3195,10 +3311,10 @@ view mounted again:
   above it measure, not the pixel position.
 - A scroller that places itself as it mounts (follows its end, jumps to the chosen row) checks
   `element.dataset.restoring` first: while it is set, the chrome is putting it back, and a scroll then is the reader's
-  place (`"end"`: to its end) (`plugins/transcript/list/virtual-list.tsx`, `puttingBack`).
+  place (`"end"`: to its end) (`plugins/transcript/list/plain-list.tsx`, `puttingBack`).
 - A list that loads its rows in pages answers `data-scroll-wanted="<key>"` on its scroller: it loads until that row is
   in, then sets `data-scroll-wanted-at` to the row's top in its content, and the chrome places it
-  (`virtual-list.tsx`, `seek`; [`page.md`](page.md) "A list keeps its reader's row").
+  (`plain-list.tsx`, `seek`; [`page.md`](page.md) "A list keeps its reader's row").
 
 Test it in the browser: scroll, step away (`navigate` or a link), `browser.back()`, then read the scroller's
 `scrollTop` at every frame (`plugins/chrome/test/entry-scrollers.test.ts`).
