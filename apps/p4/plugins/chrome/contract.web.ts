@@ -63,12 +63,13 @@ export const HostNeedsSeparateBar = chromeWeb.registry<boolean, boolean>("host-n
 
 /**
  * A section of the person's own modal route: their profile (their name, role and groups), their preferences (every
- * `preferenceView`'s control, by group), their sign-ins, or a section a plugin adds under "Your preferences"
- * (`preferenceSection`), by its name.
+ * `preferenceView`'s control, by group), signing in another device (a one-time link), their sign-ins, or a section a
+ * plugin adds under "Your preferences" (`preferenceSection`), by its name.
  */
 export type MeSection =
 	| { readonly kind: "profile" }
 	| { readonly kind: "preferences" }
+	| { readonly kind: "another-device" }
 	| { readonly kind: "sign-ins" }
 	| { readonly kind: "section"; readonly name: string };
 
@@ -79,7 +80,7 @@ export type MeSection =
 export type MeRoute = { readonly kind: "start" } | MeSection;
 
 /** The modal route's own sections by their one segment, in the order it lists them. */
-const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "sign-ins"];
+const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "another-device", "sign-ins"];
 
 /** A plugin's section's name: kebab case, as every short name. */
 const SECTION_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -127,8 +128,10 @@ export type TitleBarEntry = { readonly id: string | undefined; readonly node: Re
  * tree order, folding into ⋯ what doesn't fit), `title` (the place the page's `TitleBarTitle` shows in: placed, or left
  * out for no title), and the chrome's own end pieces: `plugins` (the owner's Plugins chip, `null` for no status or no
  * owner), `connection` (the page's connection, empty while connected) and `account` (the person's account; in a phone
- * bar shared with the host, the menu of Home, Profile and the app's row). `BuiltIn` is the built-in view: a
- * replacement may render it with a model of its own (items left out or placed elsewhere, a piece dropped).
+ * bar shared with the host, the menu of Home, Profile and the app's row); and at its start `home`, the Pi mark, a link to
+ * Home (`null` where the app draws its own way there: an app sharing the top row or the phone bar, the coding app's
+ * rail). `BuiltIn` is the built-in view: a replacement may render it with a model of its own (items left out or placed
+ * elsewhere, a piece dropped).
  */
 export type TitleBarViewProps = {
 	readonly form: "desktop" | "phone" | "row";
@@ -137,6 +140,7 @@ export type TitleBarViewProps = {
 	readonly plugins: ReactNode;
 	readonly connection: ReactNode;
 	readonly account: ReactNode;
+	readonly home: ReactNode;
 	readonly BuiltIn: ComponentType<TitleBarViewProps>;
 };
 

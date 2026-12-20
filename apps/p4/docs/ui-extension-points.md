@@ -33,9 +33,9 @@ export default defineFacet((_host, self) => {
 ```
 
 **Add at a place.** A place registry (`CodingRailSections`, `SessionParts`, `ComposerParts`, `HomeParts`, `ProfileRows`,
-`PiSettings`, `MachineSettingsParts`, or the helper that contributes to it: `composerPart`, `sidePart`, `homePart`,
-`profileRow`) takes each facet's entries, composed in plugin order: `self.contribute(Registry, [entry])`, each entry `{
-slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
+`PiSettings`, `MachineSettingsParts`, `PublicAddressParts`, or the helper that contributes to it: `composerPart`,
+`sidePart`, `homePart`, `profileRow`) takes each facet's entries, composed in plugin order:
+`self.contribute(Registry, [entry])`, each entry `{ slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
 (`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
 keep a shape keyed by what they describe, and those keyed by a piece of the address (`ModalRoutes`,
 `PreferenceSections`) keep that key.
@@ -50,7 +50,7 @@ coding app's), target-api §18 (every component), §19 (registries).
 
 | Name | What | Kind |
 | --- | --- | --- |
-| `TitleBarView` | the window's title bar over its model: the page's items by `id` (`{ id, node }`), the title's place, `plugins`, `connection`, `account`, and `BuiltIn` | token |
+| `TitleBarView` | the window's title bar over its model: the page's items by `id` (`{ id, node }`), the title's place, `plugins`, `connection`, `account`, `home` (the Pi mark to Home at its start, where the app draws none), and `BuiltIn` | token |
 | `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
@@ -83,7 +83,7 @@ Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
 | --- | --- | --- |
 | `RailView { model }`, `RailRowView { row, model }` | the rail and one row over the rail's headless model | token |
 | `RailFootView { model }` | the rail's foot: `frame` (the sidebar, `collapsed`: Elanor's `Sidebar.Trigger` collapses it; or the drawer with `close`), `settings`, `things` | token |
-| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a part of the rail at its `slot` (`"header"`: an icon button in its header; `"body"`: a group of rows); how a kind's rows look; a row menu's item | registry |
+| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a labelled action below New (`"header"`) or a group of rows (`"body"`), the appearance of a kind's rows, and a row menu's item | registry |
 | `CodingScreenTitle { shows, BuiltIn }` | the title in the bar while the rail is out of view: the session or the focus | token |
 | `SessionStripView { tabs }` | a session's tabs on a phone (the strip above the view) | token |
 | `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, area | hook |
@@ -156,10 +156,11 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | `CommandGroup`, `CommandItem`, `CommandMenuButton` | `/v1/web/commands` | a command menu page's choices; the menu's button |
 | `fileViewer(self, viewer)` (`FileViewers`), `FilesPane`, `FilePane`, `FolderPicker`, `FilePicker`, `FileLinksProvider` | `/v1/web/files` | how files show; the files' views; the pickers |
 | `homePart(self, part)` (`HomeParts`), the squares (`ThingSquare`, `ProviderSquare`, `Act`, `Hero`, …) | `/v1/web/home` | Home's tiles and pieces |
-| `preferenceView`, `preferenceSection`, `profileRow` (`PreferenceViews`, `PreferenceSections`, `ProfileRows`), `ProfileValueRow` | `/v1/web/preferences` | a preference's row, a section of the person's settings, a profile row |
+| `preferenceView`, `preferenceSection`, `profileRow` (`PreferenceViews`, `PreferenceSections`, `ProfileRows`) | `/v1/web/preferences` | a preference's row, a section of the person's settings, a profile row |
 | `ModelPicker`, `ProviderMark`, `ModelCommands`, `ModelChoices`, `ThinkingChoices`, `ModelsRow`, … | `/v1/web/providers` | model choice and providers' rows |
 | `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |
 | `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |
+| `PublicAddressParts` (`PublicAddressPartsAt` draws a slot) | `/v1/web/things` | where a link would work only on this device: a way to reach the Pi, under an invite link (`invite`) or in "Sign in another device" (`device`) |
 | `SignInForm`, `SignInPress`, `RestoreBackup`, `ShowAround`, `RadiusMark`, `RadiusSignIn`, `RecoveryKeyRow` | `/v1/web/<plugin>` | their plugins' forms and marks |
 | `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`; the Changes pane at a conversation's key, the Files pane at `{ conversation?, spot? }`) |
 

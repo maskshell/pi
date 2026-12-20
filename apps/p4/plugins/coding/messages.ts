@@ -67,6 +67,7 @@ export const messages = codingPlugin.messages({
 		sessionSettings: "Session Settings",
 		sessionSettingsShare: "Share",
 		sessionSettingsManage: "Manage",
+		search: "Search",
 		inbox: "Inbox",
 		inboxSubtitle: "Requests from your workspaces",
 		inboxCount: (count: string, single: boolean) =>
@@ -79,6 +80,8 @@ export const messages = codingPlugin.messages({
 		inboxUndo: "Undo",
 		inboxPlugin: "Plugin",
 		inboxOpenSession: "Open in session",
+		inboxExpandTitle: "Show full title",
+		inboxCollapseTitle: "Collapse title",
 		inboxHistory: "History",
 		inboxAnswered: "You answered",
 		inboxAnsweredBy: (name: string) => `Answered by ${name}`,
@@ -92,7 +95,7 @@ export const messages = codingPlugin.messages({
 		inboxTime: (at: number) => formatTime(at, WHEN),
 		inboxClosedAt: (at: number) => `Closed ${formatTime(at, WHEN)}`,
 		inboxResponses: (count: number, total: number) => `${formatNumber(count)} of ${formatNumber(total)} responded`,
-		inboxEmpty: "No requests are waiting for you.",
+		inboxEmpty: "All caught up",
 		inboxUnavailable: "The Inbox is unavailable.",
 		inboxLoadFailed: "Couldn't load the Inbox.",
 		inboxCountFailed: "Couldn't load the Inbox count.",
@@ -101,7 +104,6 @@ export const messages = codingPlugin.messages({
 		inboxBack: "Back to Inbox",
 		inboxPrevious: "Previous request",
 		inboxNext: "Next request",
-		requestOpenConversation: "Open conversation",
 		requestUnavailable: "This request is unavailable.",
 		requestLoadFailed: "Couldn't load the request.",
 		// The rail's top row.
@@ -194,9 +196,6 @@ export const messages = codingPlugin.messages({
 		unseen: "New",
 		// The "+" adding a view to a session's area (`add-view.tsx`).
 		addView: "Add a view",
-		thingsHere: "Things here",
-		backToAddView: "Back to Add a view",
-		openInTab: "Already open in a tab",
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",

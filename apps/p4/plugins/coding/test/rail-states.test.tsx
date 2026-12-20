@@ -88,7 +88,7 @@ const NO_THINGS: WholeHold<ManagedRow> = { kind: "ready", rows: [] };
 const below = (workspace: string) => document.querySelector(`[data-coding-item="${workspace}"]`)?.textContent ?? "";
 
 describe("the rail's levels", () => {
-	it("keeps the focused Inbox beside Search as the root loads or fails", async () => {
+	it("keeps the focused Inbox below Search as the root loads or fails", async () => {
 		page = await railPage(DESKTOP);
 		const sections: CodingRailSection[] = [
 			{ slot: "header", part: "pi.coding.search", order: 2, component: SearchSection },
@@ -227,7 +227,7 @@ describe("the rail's menu", () => {
 });
 
 describe("the rail's Copy link", () => {
-	// Astra, review 2: a link copied before `PublicOrigin` answered named the page's own address.
+	// Astra, review 2: a link copied before `PublicBase` answered named the page's own address.
 	it("offers Copy link only once the public origin is known, in the menu open meanwhile", async () => {
 		const fixture = railFixtures.tree();
 		// The frame's acts while `usePublicHref` answers nothing, and once it answered.

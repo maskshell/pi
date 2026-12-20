@@ -2325,22 +2325,29 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "a here tick gives no members of its kind",
 		file: "src/things/rung-table.ts",
-		find: "\t\tif (!here) continue;\n",
-		replace: "\t\tcontinue;\n",
+		find: "\t\t\t\tif (byName.has(given)) continue;\n",
+		replace: "\t\t\t\tcontinue;\n",
 		tests: ["test/things/rung-table.test.ts"],
 	},
 	{
 		rule: "a here tick names no plugin role",
 		file: "src/things/rung-table.ts",
-		find: "\t\tif (role !== undefined) {\n",
-		replace: "\t\tif (false) {\n",
+		find: "\t\t\tif (role !== undefined) {\n",
+		replace: "\t\t\tif (false) {\n",
+		tests: ["test/things/rung-table.test.ts"],
+	},
+	{
+		rule: "plugin roles cannot give here indirectly",
+		file: "src/things/rung-table.ts",
+		find: "if (byName.get(given)?.here !== true) continue;",
+		replace: "continue;",
 		tests: ["test/things/rung-table.test.ts"],
 	},
 	{
 		rule: "a here tick gives no member through the ticks it gives either",
 		file: "src/things/rung-table.ts",
-		find: "if (byName.has(given)) next.push(given);\n\t\t\t\telse {",
-		replace: "if (byName.has(given)) continue;\n\t\t\t\telse {",
+		find: "\t\t\tyield { given, by: tick };\n\t\t\tif (byName.has(given)) next.push(given);\n",
+		replace: "\t\t\tyield { given, by: tick };\n",
 		tests: ["test/things/rung-table.test.ts"],
 	},
 	{
@@ -4349,6 +4356,22 @@ const KEPT: readonly Mutation[] = [
 ];
 
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "pick row: replacing an open custom option never writes an initial preset",
+		file: "plugins/things/rows.tsx",
+		find: 'if (popup.open && details.reason !== "item-press") return;',
+		replace: "",
+		tests: ["plugins/context/test/switches.stand-ins.test.tsx"],
+		fails: "reconciling options never writes a preset",
+	},
+	{
+		rule: "pick row: a pending dropdown remains read only",
+		file: "plugins/things/rows.tsx",
+		find: "readOnly={pending}",
+		replace: "readOnly={false}",
+		tests: ["plugins/things/test/pick-row.stand-ins.test.tsx"],
+		fails: "a pending dropdown preserves a read-only trigger",
+	},
 	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
 		file: "src/things/world-view.ts",
@@ -9137,8 +9160,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a link to share waits for the Pi's public origin",
 		file: "src/things/public-href.ts",
-		find: 'const origin = hold.kind === "ready" ? hold.held.data.origin : undefined;',
-		replace: 'const origin = hold.kind === "ready" ? hold.held.data.origin : null;',
+		find: 'const base = hold.kind === "ready" ? hold.held.data.base : undefined;',
+		replace: 'const base = hold.kind === "ready" ? hold.held.data.base : null;',
 		tests: ["test/public-href.test.tsx"],
 		fails: "nothing before the public origin answered",
 	},

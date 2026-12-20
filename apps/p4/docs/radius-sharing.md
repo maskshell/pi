@@ -75,8 +75,10 @@ it is what makes signing out and revoking agree at both layers.
 The relay's answer to the host link's upgrade already carries forward templates Pi Roam reads (`relay-origins.ts`,
 `originsOf`). With host v6 it also carries two addresses, and Pi Roam never makes a host name or a Radius URL itself:
 
-- `x-radius-origin: https://<label>.rdtun.com`, the Pi's own origin at Radius: what a copied address of a workspace
-  or thing starts with.
+- `x-radius-origin: https://<label>.rdtun.com`, the Pi's own origin at Radius. A copied address of a workspace or
+  thing starts instead at the Pi's page in the Radius shell (`<shell>/pi/<organization>/<server>`, the shell known by
+  gateway: `shellOf`), where Radius signs the reader in; opened outside the shell, the origin signs no one in. Only a
+  gateway with no shell known falls back to the origin.
 - `x-radius-join-url: https://radius.earendil.com/j/<handle>`, the start of every invite link. The handle is short,
   random and the Pi's own: it stays across reconnects, and a Pi registered again under another account gets a new
   one, which ends the old links.
@@ -84,22 +86,33 @@ The relay's answer to the host link's upgrade already carries forward templates 
 The radius plugin keeps both with the registration they belong to (`remote.ts`, the `remote` document's version 2), so
 they hold across reconnects and restarts and go with a new server id; they are this Pi's public addresses while
 remote access is on and the Pi signed in to Radius (whether the link is up at this moment or not). The things layer
-offers one place to ask for them, the registry `PublicAddresses` (`/v1/server`, at most one contribution: the radius
-plugin's; a second is reported), and every address Pi Roam hands to someone else is made from it:
+offers one place to ask for them, the registry `PublicAddresses` (`/v1/server`, one contribution of each kind, best
+first): the radius plugin's is the `relay` address (`{ kind: "relay", base, joinUrl }`) and ranks before the public
+address plugin's `host` address (its first host name, as https), so a Pi with both hands out its Radius address. Every
+address Pi Roam hands to someone else is made from the first:
 
-- `Workspace.invite` answers `<join url>/<id>.<secret>` when there is one, else the relative address as before, which
-  the page completes with `location.origin`.
-- The page's Copy link of a workspace or thing (the command and the coding rail's) uses the Pi's public origin,
-  read through `PublicOrigin` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
-  host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicOrigin` answered, and
+- `Workspace.invite` answers `<join url>/<id>.<secret>` for a relay's, `<host origin>/_pi-roam/invite/#<id>.<secret>`
+  for a host name's, else the relative address as before, which the page completes with `location.origin`.
+- The page's Copy link of a workspace or thing (the command and the coding rail's) starts at the Pi's public base,
+  read through `PublicBase` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
+  host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicBase` answered, and
   Copy link is offered only then: a link made before could name the page's loopback address on a Pi that has a
   Radius one. Only an answer of `null` (no public origin) makes it the page's own.
 - A dragged link (a coding rail row's, a sent mention chip's) takes the same public origin once `usePublicHref`
   answers a function; before, the drag carries the page's own address rather than wait.
 
 When the server answers a relative link and the page is on a loopback address, the invite sheet says the link works
-only on this device and draws `PublicAddressSetup` (`/v1/web/things`, a component token), which the radius plugin
-implements as an owner's row opening Global → Radius, where remote access is turned on.
+only on this device and draws the parts plugins add there (`PublicAddressParts` at `invite`, `/v1/web/things`, a place
+registry): the radius plugin's, an owner's link opening Global → Radius, where remote access is turned on; the public
+address plugin's, for its editors, how to add a host name.
+
+A device link (signing in another device of one's own, `plugins/sign-in/README.md`) never goes through the relay:
+Rule 2 counts a relayed sign-in only as the identity the relay names, which a link's isn't. It opens at the Pi's host
+name (`PublicBase`'s `host`) when there is one. Without one, "Sign in another device" draws the parts at `device`:
+the radius plugin's gives an owner, while remote access is online, the Pi's page in Radius (the shell's
+`/pi/<organization>/<server>`, Remote access's "Open in Radius") to open on the other device and sign in with Radius
+there, which signs in the owner identity; without it, its link to turning remote access on. Not the Pi's own origin at
+the relay: opened outside Radius's page, nothing there signs anyone in (the shell signs a framed page in).
 
 The token is in the path, not after `#` as on the Pi's own address. A link through Radius may pass through Radius
 sign-in (an email code, a magic link opened in another browser, an OAuth round trip), which keeps a path and loses a
@@ -108,8 +121,8 @@ token, only carries it.
 
 ## Coming in with a Radius identity
 
-1. The person opens the Pi from "Shared with you" in their Radius account, or follows a copied address
-   (`https://<label>.rdtun.com/w/…`). Radius checks the Pi's `users` set and sets its view cookie; the channel's
+1. The person opens the Pi from "Shared with you" in their Radius account, or follows a copied address (the Pi's page
+   in the Radius shell, `<shell>/pi/<organization>/<server>/w/…`). Radius checks the Pi's `users` set and sets its view cookie; the channel's
    principal is `{ kind: "user", id, organization_id }`. `id` is the Radius user ID (an opaque tagged string,
    `usr_…`); the organization is the Pi's, not the person's. Pi reads only `id`.
 2. `HostLink` admits the channel (it no longer refuses non-owners), and `remote-mark.ts` marks the request with the
@@ -191,8 +204,9 @@ admission.
 
 ## What people see
 
-**The owner.** The invite sheet shows one link: the Radius join link with remote access on, else the local one with
-its note. Giving a roster member a role in the people picker is the whole of sharing with them; Radius lists the Pi in
+**The owner.** The invite sheet shows one link: the Radius join link with remote access on, else one at the Pi's host
+name, else the local one with its note. Giving a roster member a role in the people picker is the whole of sharing with
+them; Radius lists the Pi in
 their account and, the first time they enter `users`, emails them (Radius does; a Pi without Radius emails no one).
 All people and a person's sheet show how each person comes in: Radius account, link without an account, or local.
 
@@ -221,8 +235,9 @@ work.
 | radius plugin | host link, cortex protocol, roster sync, access report | contributes to both registries (`remote-identities.ts`); follows its provider's identities (`SignInFlow.identities`), `RolePersons` and the admissions' sign-ins (`SignIns.rows.ofProvider`) for the report (`access-report.ts`); adds `x-radius-admit` (`remote-http.ts`); `remote-sign-in.ts` went |
 | Chord | `HttpRelay` (which relay verified a request, its origin) | nothing |
 
-**`PublicAddresses`** (base registry, at most one contribution): `{ origin, joinUrl }`, where others reach this Pi and
-where its invite links start.
+**`PublicAddresses`** (base registry, one contribution of each kind, best first): a relay's `{ kind: "relay", base,
+joinUrl }` (where a copied address of a page starts and where its invite links start), then a host name's `{ kind:
+"host", origin }`.
 
 **`RolePersons`** (`/v1/server`, a local object of the things layer, `{ workspace }`, Pi for all): the persons with a
 role at a live place at or below the workspace (directly, through a group, on a thing there) or the owner flag, live
@@ -245,8 +260,9 @@ request for that identity (the person having it, else a new one with it), knowin
 identity counts only while one of its sign-ins lives: its row stays after, counting for nothing (no token of it is
 left, the route makes none, the report leaves it out).
 
-**Without the radius plugin.** Never installed: no relay, no relayed identities, no public addresses; invites are
-`/_pi-roam/invite/#<token>` on the Pi's own address. Disabled or unloaded: its data stays (persons with Radius
+**Without the radius plugin.** Never installed: no relay, no relayed identities, no relay's address; invites are
+`/_pi-roam/invite/#<token>` at the Pi's host name, else on the page's own address. Disabled or unloaded: its data stays
+(persons with Radius
 identities, their roles, admission identities) and nothing vouches for it; roster groups are suspended (`target-api.md`
 §10); Radius shows the Pi offline until the plugin reports again. Remote access turned off on purpose: the plugin stops
 its reports (one under way is answered first) and then sends an empty access report, so Radius stops listing the Pi and

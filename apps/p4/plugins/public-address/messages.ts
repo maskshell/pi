@@ -30,5 +30,9 @@ export const messages = publicAddressPlugin.messages({
 		notHost: "Not a host name: letters, digits, dots and dashes, and a port after a colon (example.com:8443).",
 		already: "Already in the list.",
 		tooMany: "At most 32 host names.",
+		signInElsewhere: "Sign in from another device",
+		offerHost:
+			"Other devices reach this Pi at a host name a reverse proxy or tunnel forwards to it, once it is added here.",
+		offerOpen: "Add a host name",
 	},
 });

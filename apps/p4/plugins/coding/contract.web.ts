@@ -93,8 +93,8 @@ export type RailRow =
 	  };
 
 /**
- * A part of the rail at its slot: in the header, draw an Elanor IconButton with an accessible label; in the body, draw
- * rows through `RailRowView` so they open and have the row menu. A supplied title always draws above a body group.
+ * A header action draws an Elanor tertiary Button with iconStart and a visible label below New. A body group
+ * draws rows through `RailRowView` so they open and have the row menu. A supplied title always draws above a body group.
  * Pinned draws its own label only when there are pins.
  *
  * A section holds what it draws. The rail stays mounted for the app's whole life, so the phone drawer reopens
@@ -247,7 +247,7 @@ export const CodingScreenTitle = codingWeb.component<CodingScreenTitleProps>("sc
 
 /**
  * A session's tabs on a phone, above the view shown (the built-in: the transcript pinned, the other views scrolling, a
- * "+" for side entries and Things here), over the area's tabs (`SessionTabs`, the same model
+ * "+" for side entries and unopened things), over the area's tabs (`SessionTabs`, the same model
  * `useSessionTabs` gives anywhere in the area). A replacement may draw nothing here and the tabs elsewhere: Back from
  * any view returns to the transcript. The built-in tab is an Elanor `Tabs.Tab`: the area holds the strip in
  * `Tabs.Root`, its value the shown pane.
