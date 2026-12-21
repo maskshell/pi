@@ -5,8 +5,10 @@ import { afterEach, it, type TestContext } from "node:test";
 import {
 	allow,
 	bool,
+	type ConnectionState,
 	constant,
 	BACKGROUND_CONTEXT as context,
+	contribute,
 	defineFacet,
 	deny,
 	epochNow,
@@ -36,7 +38,7 @@ import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
 import { builtInKindOf, COMPATIBLE_APIS, CompatibleKind } from "@earendil-works/p4/v1/providers";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, type StandIn, standInValue } from "@earendil-works/p4/v1/testing/page";
-import { Components, componentOf, requestForm } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, PageConnection, requestForm } from "@earendil-works/p4/v1/web";
 import { AskElevation, AskRole, ThingRequestForm } from "@earendil-works/p4/v1/web/kit";
 import { TranscriptEntryLink } from "@earendil-works/p4/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
@@ -103,15 +105,21 @@ type PageOptions = Pick<
 >;
 
 function fixture(initial: RequestView[] = []) {
-	const revision = standInValue<string>("initial");
+	const revision = standInValue<string>("0:0");
 	const grant = standInValue<Grant>("both");
 	const views = new Map(initial.map((row) => [row.request, row]));
 	let rows = initial;
 	let revisionNumber = 0;
+	// Revisions as the server writes them: a request change moves the first part, an access change the second.
+	let access = 0;
+	const accessChanged = () => {
+		access += 1;
+		revision.set(`${revisionNumber}:${access}`);
+	};
 	const changed = (next: RequestView[]) => {
 		rows = next;
 		for (const row of next) views.set(row.request, row);
-		revision.set(String(++revisionNumber));
+		revision.set(`${++revisionNumber}:${access}`);
 	};
 	const behavior: {
 		count: () => number | Promise<number>;
@@ -191,6 +199,7 @@ function fixture(initial: RequestView[] = []) {
 	return {
 		behavior,
 		changed,
+		accessChanged,
 		grant,
 		views,
 		open: (viewport: Viewport = DESKTOP, address = START, options?: PageOptions) =>
@@ -401,7 +410,7 @@ it("undoes without a write, and checks for lost permission and other answers bef
 	assert.ok(document.querySelector("[data-coding-inbox-badge]") === null);
 	world.views.set(FIRST, { ...first, canAnswer: false });
 	world.views.set(SECOND, { ...second, youAnswered: true });
-	await shown.screen.findByText("Couldn’t decline the request.", {}, { timeout: 10_000 });
+	await shown.screen.findByText("Couldn't decline the request.", {}, { timeout: 10_000 });
 	await present(rowSelector(SECOND));
 	assert.ok(shown.log.calls.every(({ method }) => method !== "decline" && method !== "answer"));
 	assert.equal((await present("[data-coding-inbox-count]")).textContent, "2");
@@ -886,8 +895,8 @@ it("keeps focus and the caret while another request arrives and waits for fresh 
 	const send = page.screen.getByRole<HTMLButtonElement>("button", { name: "Submit" });
 	await waitFor(() => assert.equal(send.disabled, true));
 	assert.ok(
-		page.screen.queryByText(QUESTION) === null,
-		"the draft is independent of the previous question projection",
+		page.screen.queryByText(QUESTION) !== null,
+		"the last read's words stay while a reread is on its way: no flash of the placeholder",
 	);
 	assert.ok(document.activeElement === field, "refresh leaves the focused textarea mounted");
 	assert.equal(field.selectionStart, 2);
@@ -1118,10 +1127,10 @@ it("offers the committed address only on a fresh projection, even while the draf
 	world.changed([placed]);
 	await started.promise;
 	await waitFor(() => {
-		assert.ok(link() === null);
-		assert.ok(shown.screen.queryByText("Private review location") === null);
+		assert.ok(link() === null, "the address waits for a fresh read");
 		assert.equal(shown.screen.getByRole<HTMLButtonElement>("button", { name: "Submit" }).disabled, true);
 	});
+	assert.ok(shown.screen.queryByText("Private review location") !== null, "the last read's words stay meanwhile");
 
 	world.behavior.read = read;
 	world.changed([question(FIRST, { input: { question: "Can still answer" } })]);
@@ -1168,7 +1177,7 @@ async function openInline(
 	});
 	page = shown;
 	const card = within(await present('[data-transcript-entry="pi.things.request"]'));
-	return { world, shown, card, ready };
+	return { world, shown, card, ready, root };
 }
 
 /** The card keeps its waiting label while the full form repeats only its icon and title. */
@@ -1359,7 +1368,7 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 	});
 	await card.findByText("Waiting for an answer");
 	await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
-	await shown.screen.findByText(/makes this session private/);
+	await shown.screen.findByText(/makes this session Private/);
 	await checkRequestSheet("Role", "modal");
 	assert.ok(card.getByText("Waiting for an answer"));
 	const where = await shown.screen.findByRole("button", { name: /Where.*p3/ });
@@ -1411,7 +1420,7 @@ it("opens the elevation sheet: Where the asked place or one below it, Ends in an
 		place: "Root › p3",
 	});
 	await shown.user.click(await card.findByRole("button", { name: "Review…" }));
-	await shown.screen.findByText(/makes this session private/);
+	await shown.screen.findByText(/makes this session Private/);
 	await checkRequestSheet("Admin", "modal");
 	await shown.user.click(await shown.screen.findByRole("button", { name: /Where.*p3/ }));
 	await present(`[data-pick-option="${P3}"]`);
@@ -1483,7 +1492,7 @@ it("discards a broader grant when the Role sheet is dismissed", async (test) => 
 	const { shown, card, world, ready } = await openInline(
 		test,
 		{ type: AskRole.name, input, description: AskRole.describeInput(input) },
-		{ builtIns: ["translations-de"] },
+		{ builtIns: ["translations"] },
 	);
 	const open = async () => {
 		await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
@@ -1876,7 +1885,7 @@ it("keeps an inline draft during refresh and only accepts it on the authorized Q
 	world.changed([ready, question(SECOND)]);
 	await waitFor(() => assert.ok(send.disabled));
 	assert.ok(document.activeElement === field);
-	assert.ok(card.queryByText(QUESTION) === null);
+	assert.ok(card.queryByText(QUESTION) !== null, "the last read's words stay while a reread is on its way");
 	assert.ok(send.form !== null);
 	fireEvent.submit(send.form);
 	assert.deepEqual(answerCalls(shown), []);
@@ -1931,6 +1940,128 @@ it("declines the inline Question without choosing or sending an answer", async (
 		shown.log.calls.filter(({ method }) => method === "decline"),
 		[{ contract: Request.name, params: { request: FIRST }, method: "decline", args: {} }],
 	);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("keeps a card's words while it rereads after a decline, then says who settled it", async (test) => {
+	const { world, shown, card, ready } = await openInline(test, {
+		input: { question: QUESTION, choices: ["Yes", "No"] },
+	});
+	const outcome = { request: FIRST, kind: "declined", at: epochNow(), by: ids.person("anna"), name: "Anna" } as const;
+	const decline = await card.findByRole("button", { name: "Decline" });
+	const reread = replyLater<RequestView>({ ...ready, canAnswer: false, youDeclined: true, outcome });
+	world.behavior.read = () => reread.promise;
+	await shown.user.click(decline);
+	// The decline moved the revision: until the reread answers, the actions wait and the words stay.
+	await waitFor(() => assert.ok(card.queryByRole("button", { name: "Decline" }) === null));
+	assert.ok(card.queryByText(QUESTION) !== null, "the words stay while the reread is on its way");
+	assert.ok(card.queryByText("Agent sent a request") === null, "no flash of the placeholder");
+	reread.resolve({ ...ready, canAnswer: false, youDeclined: true, outcome });
+	await card.findByText("Declined by Anna");
+	assert.ok(card.queryByText(QUESTION) !== null);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("drops a card's last read at once on a change of access and after a reconnect", async (test) => {
+	const connection = standInValue<ConnectionState>("connected");
+	const facet = defineFacet((host) =>
+		contribute(host, "p4-test-connection.state", (self) => {
+			self.contribute(PageConnection, connection.watch(self));
+		}),
+	);
+	const { world, card, ready } = await openInline(test, {}, { facets: [{ name: "p4-test-connection", facet }] });
+	await card.findByText(QUESTION);
+	const placeholder = "Agent sent a request";
+	const afterAccess = replyLater<RequestView>(ready);
+	world.behavior.read = () => afterAccess.promise;
+	world.accessChanged();
+	await card.findByText(placeholder);
+	assert.ok(card.queryByText(QUESTION) === null, "what the reader may no longer see goes at once");
+	afterAccess.resolve(ready);
+	await card.findByText(QUESTION);
+	const afterLink = replyLater<RequestView>(ready);
+	world.behavior.read = () => afterLink.promise;
+	connection.set("waiting");
+	await card.findByText(placeholder);
+	connection.set("connected");
+	await waitFor(() => assert.ok(card.queryByText(placeholder) !== null));
+	assert.ok(card.queryByText(QUESTION) === null, "a read over the earlier link is never shown again");
+	afterLink.resolve(ready);
+	await card.findByText(QUESTION);
+});
+
+it("says who settled a card by their own answer, and no one for several answers", async (test) => {
+	const at = epochNow();
+	const bo = ids.person("bo");
+	// A custom rule's result may decide otherwise than the one person answered: the line says what they answered.
+	const { card } = await openInline(test, {
+		canAnswer: false,
+		outcome: {
+			request: FIRST,
+			kind: "resolved",
+			at,
+			result: { text: "No" },
+			answers: [{ person: bo, name: "Bo", answer: { text: "Yes" } }],
+		},
+	});
+	await card.findByText("Bo answered: Yes");
+	await page?.close(context);
+	page = undefined;
+	const several = await openInline(test, {
+		canAnswer: false,
+		outcome: {
+			request: FIRST,
+			kind: "resolved",
+			at,
+			result: { text: "Yes" },
+			answers: [
+				{ person: bo, name: "Bo", answer: { text: "Yes" } },
+				{ person: ids.person("cy"), name: "Cy", answer: { text: "Yes" } },
+			],
+		},
+	});
+	await several.card.findByText("Answered");
+	assert.ok(several.card.queryByText(/answered/) === null, "nobody's line for several answers");
+});
+
+it("draws an expired settlement as a reply line with what it was about", async (test) => {
+	const { shown, root } = await openInline(test, {
+		canAnswer: false,
+		outcome: { request: FIRST, kind: "expired", at: epochNow(), answers: [] },
+	});
+	await root.submit(
+		{
+			type: "write",
+			entry: { kind: "pi.things.reply", data: { request: FIRST, toolCall: "ask", status: "expired" } },
+		},
+		context,
+	);
+	const settlement = within(await present('[data-transcript-entry="pi.things.reply"]'));
+	await settlement.findByText("Expired");
+	await settlement.findByText(QUESTION);
+	assert.ok(document.querySelector('[data-transcript-entry="pi.things.reply"] [data-transcript-user]') === null);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("draws a settlement as the message of the person who settled it, with what it settled", async (test) => {
+	const outcome = { request: FIRST, kind: "declined", at: epochNow(), by: ids.person("bo"), name: "Bo" } as const;
+	const { shown, root } = await openInline(test, { canAnswer: false, outcome });
+	await root.submit(
+		{
+			type: "write",
+			entry: { kind: "pi.things.reply", data: { request: FIRST, toolCall: "ask", status: "declined" } },
+		},
+		context,
+	);
+	const settlement = await present('[data-transcript-entry="pi.things.reply"]');
+	const message = await waitFor(() => {
+		const sent = settlement.querySelector<HTMLElement>("[data-transcript-user]");
+		assert.ok(sent !== null, "drawn as a message");
+		return within(sent);
+	});
+	await message.findByText("Declined");
+	await message.findByText("Bo");
+	await message.findByText(QUESTION);
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -2047,7 +2178,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 				}
 				const replies = '[data-transcript-entry="pi.things.reply"]';
 				await within(await present(`${pane} ${replies}`)).findByText("Tuesday");
-				await shown.screen.findByText("Answered");
+				// The card's chip: the settlement's own row may say "Answered" too.
+				await within(await present(revealed)).findByText("Answered");
 				assert.equal(answerCalls(shown).length, 1);
 				assert.ok(shown.screen.queryByRole("radio", { name: "Tuesday" }) === null);
 				assert.ok(shown.screen.queryByText("Private outcome") === null);

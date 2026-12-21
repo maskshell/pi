@@ -1,4 +1,5 @@
-// Request settlement through the real store and Inbox: decline, withdraw, place loss and recipient removal, expiry and retention.
+// Request settlement through the real store and Inbox: decline, withdraw, place loss and recipient removal, expiry and
+// retention, and the raiser's server code following the outcome.
 // The ordinary cases share a world; clock cases reopen stores of their own.
 
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { People, raiseAsServer, serveRequestTypes, Things } from "@earendil-works/p4/v1/server";
+import { People, RequestOutcomeOf, raiseAsServer, serveRequestTypes, Things } from "@earendil-works/p4/v1/server";
 import { ids, refused, type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { custom, majority } from "../../src/things/request-rules.ts";
 import { Board, TestArea } from "./kinds.ts";
@@ -209,6 +210,50 @@ describe("settling a request", () => {
 	});
 });
 
+/** Request `request`'s outcome as server code holds it, once `ready` takes it. */
+function outcomeOf(w: World, request: RequestId, ready: (outcome: FollowedOutcome) => boolean) {
+	return w.host.root(async (ctx) => {
+		const ref = await ctx.get(RequestOutcomeOf, { request });
+		(await ref.outcome.watch(ctx)).start(async () => {});
+		return (await until(ref.outcome, ready, within(`request ${request}'s outcome`, ctx)))!;
+	}, context);
+}
+
+type FollowedOutcome = Reference<typeof RequestOutcomeOf>["outcome"]["value"];
+
+describe("server code following a request", () => {
+	it("reads it open, then settled with the outcome people see", async () => {
+		const workspace = await place(store, "Followed");
+		const ada = await person(store, workspace, "Ada");
+		const bo = await person(store, workspace, "Bo");
+		const { request } = await raiseAsServer(things, Poll, { workspace, by: source, input: {}, why }, context);
+		await w.host.root(async (ctx) => {
+			const ref = await ctx.get(RequestOutcomeOf, { request });
+			(await ref.outcome.watch(ctx)).start(async () => {});
+			assert.deepEqual(ref.outcome.value, { kind: "open" });
+			await voteYes(w, ada, request);
+			assert.deepEqual(ref.outcome.value, { kind: "open" }, "a vote that settles nothing");
+			await voteYes(w, bo, request);
+			const settled = await until(ref.outcome, ({ kind }) => kind !== "open", within("the poll settled", ctx));
+			assert.deepEqual(settled, (await read(w, ada, request)).outcome);
+			assert.partialDeepStrictEqual(settled, { kind: "resolved", result: { value: true, count: 2 } });
+		}, context);
+	});
+
+	it("gives a holder that comes after the settlement the outcome at once", async () => {
+		const workspace = await place(store, "Held late");
+		const ada = await person(store, workspace, "Ada");
+		const request = await askQuestion(things, workspace);
+		const declined = await requestAs(w, ada, request, (ref, ctx) => ref.decline!({}, ctx));
+		assert.deepEqual(await outcomeOf(w, request, () => true), declined);
+	});
+
+	it("reads a request that never was as gone", async () => {
+		// An id no request has: the params take any text.
+		assert.deepEqual(await outcomeOf(w, "never-raised" as RequestId, () => true), { kind: "gone" });
+	});
+});
+
 describe("request place loss", () => {
 	it("closes a descendant's request on ancestor archive and does not reopen it on restore", async () => {
 		const ancestor = await place(store, "Archived release");
@@ -227,7 +272,50 @@ describe("request place loss", () => {
 		assert.deepEqual(restored.outcome, outcome);
 	});
 
-	it("closes a descendant's request when the subtree is removed", async () => {
+	it("deletes a closed request with its workspace's removal, and moves a held Inbox", async () => {
+		const workspace = await place(store, "Removed with its requests");
+		const ada = await person(store, workspace, "Ada");
+		const request = await askQuestion(things, workspace);
+		await requestAs(w, ada, request, (ref, ctx) => ref.decline!({}, ctx));
+		// A newer request of Ada's that stays: her Inbox's newest revision is not the deleted one's.
+		const elsewhere = await place(store, "Kept apart");
+		await store.setRole(
+			{
+				workspace: elsewhere,
+				party: { kind: "person", person: ada.person },
+				role: "participant",
+				source,
+				by: source,
+			},
+			context,
+		);
+		await askQuestion(things, elsewhere);
+		await w.host.root(
+			async (ctx) => {
+				const inbox = await ctx.get(RequestInbox, {});
+				const watching = await inbox.revision.watch(ctx);
+				try {
+					const listed = async () =>
+						(await inbox.page(CLOSED_PAGE, ctx)).rows.some((row) => row.request === request);
+					assert.ok(await listed());
+					await store.removeWorkspace({ parent: store.pi, workspace }, context);
+					// The removal's sweep deletes it after the cut: each change of the Inbox read again until it is gone.
+					for (;;) {
+						const revision = inbox.revision.value;
+						if (!(await listed())) break;
+						await until(inbox.revision, (value) => value !== revision, within("the Inbox told", ctx));
+					}
+				} finally {
+					await watching.stop();
+				}
+			},
+			context,
+			{ principal: ada },
+		);
+		assert.deepEqual(await outcomeOf(w, request, ({ kind }) => kind === "gone"), { kind: "gone" });
+	});
+
+	it("deletes a descendant's open request when the subtree is removed", async () => {
 		const ancestor = await place(store, "Removed release");
 		const workspace = await place(store, "Deploy", ancestor);
 		const ada = await person(store, workspace, "Ada");
@@ -235,11 +323,8 @@ describe("request place loss", () => {
 		assert.equal((await read(w, ada, request)).canAnswer, true);
 
 		await store.removeWorkspace({ parent: store.pi, workspace: ancestor }, context);
-		assert.partialDeepStrictEqual((await closedInInbox(ada, request)).outcome, {
-			kind: "closed",
-			request,
-			why: "place-gone",
-		});
+		assert.deepEqual(await outcomeOf(w, request, ({ kind }) => kind === "gone"), { kind: "gone" });
+		await refused(read(w, ada, request), "forbidden");
 	});
 });
 
@@ -364,53 +449,16 @@ describe("request deadlines after restart", () => {
 		);
 	});
 
-	it("purges only the row closed 30 days ago and invalidates a held Inbox", async (t) => {
-		const { first, store, things, reopen, setTime } = await persistedWorld(t);
-		const workspace = await place(store, "Retention");
+	it("keeps a closed request long after it closed, for its cards and the Inbox", async (t) => {
+		const { first, store, things, reopen } = await persistedWorld(t);
+		const workspace = await place(store, "Kept");
 		const ada = await person(store, workspace, "Ada");
-		const old = await askQuestion(things, workspace);
-		setTime(Date.now() + DAY);
-		const older = await requestAs(first, ada, old, (ref, ctx) => ref.decline!({}, ctx));
-		assert.ok(older);
-		setTime(older.at + DAY);
-		const kept = await askQuestion(things, workspace);
-		const newer = await requestAs(first, ada, kept, (ref, ctx) => ref.decline!({}, ctx));
-		assert.ok(newer);
-
-		const boundary = older.at + 30 * DAY;
-		const restarted = await reopen(boundary - 1);
-		const restoredThings = await restarted.host.get(Things, {}, context);
-		await restarted.host.root(
-			async (ctx) => {
-				const inbox = await ctx.get(RequestInbox, {});
-				const watching = await inbox.revision.watch(ctx);
-				try {
-					const before = await inbox.page(CLOSED_PAGE, ctx);
-					assert.deepEqual(
-						before.rows.map((row) => row.request),
-						[kept, old],
-					);
-					const { restore } = await restoredThings.beginRestore({ kind: Board.name }, context);
-					let revision: string;
-					try {
-						// Release the scheduler at the exact boundary with this Inbox already following revisions.
-						setTime(boundary);
-						assert.deepEqual((await inbox.page(CLOSED_PAGE, ctx)).rows, before.rows);
-						revision = inbox.revision.value;
-					} finally {
-						await restoredThings.endRestore({ restore }, context);
-					}
-					await until(inbox.revision, (value) => value !== revision, within("older row purged from Inbox", ctx));
-					assert.deepEqual((await inbox.page(CLOSED_PAGE, ctx)).rows, before.rows.slice(0, 1));
-				} finally {
-					await watching.stop();
-				}
-			},
-			context,
-			{ principal: ada },
-		);
-		await refused(read(restarted, ada, old), "forbidden");
-		assert.deepEqual((await read(restarted, ada, kept)).outcome, newer);
+		const request = await askQuestion(things, workspace);
+		const declined = await requestAs(first, ada, request, (ref, ctx) => ref.decline!({}, ctx));
+		assert.ok(declined);
+		const restarted = await reopen(declined.at + 365 * DAY);
+		assert.deepEqual((await read(restarted, ada, request)).outcome, declined);
+		assert.deepEqual(await outcomeOf(restarted, request, () => true), declined);
 	});
 });
 

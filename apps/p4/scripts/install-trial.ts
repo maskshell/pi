@@ -3,8 +3,8 @@
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
 // `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node piece
 // (esbuild) and pi-env (the daemons); the launcher starts p4 on the build's Node, which applies (esbuild builds the
-// page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS` or
-// `ESBUILD_BINARY_PATH`, which would reach the agent's commands; and p4's release test passes against the build, on its
+// page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS`,
+// `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and p4's release test passes on its
 // Node. Run from the repository root, which must be built (the release test needs it, as `release:p4:local` does):
 //   npm run pieces:p4:trial -- --pieces /tmp/p4-pieces --out /tmp/p4-trial
 
@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 import { askServer } from "../src/local-socket.ts";
 import { bounded, boundedOutput } from "./bounded.ts";
 import { P4, REPOSITORY } from "./build-release.ts";
-import { type Manifest, NODE_PLATFORMS, nativeFile, type Piece } from "./install-pieces.ts";
+import { type Manifest, nativeFile, type Piece, POSIX_NODE_PLATFORMS } from "./install-pieces.ts";
 import { realOf, within } from "./release-local.ts";
 
 const USAGE = `Usage: npm run pieces:p4:trial -- --pieces <dir> --out <dir>
@@ -29,14 +29,14 @@ const USAGE = `Usage: npm run pieces:p4:trial -- --pieces <dir> --out <dir>
 /** The links of the Pi Roam piece, by their paths in the build's folder, and what they name. */
 const PIECE_LINKS = new Map([
 	["node_modules/@earendil-works/pi-env/bin", "../../../pi-env"],
-	...NODE_PLATFORMS.map((platform) => [
+	...POSIX_NODE_PLATFORMS.map((platform) => [
 		`node_modules/@esbuild/${platform}/bin/esbuild`,
 		"../../../../node/bin/esbuild",
 	]),
 ] as [string, string][]);
 
 /** The variables p4 must not leave in its processes' environment: the agent's commands inherit it. */
-const OWN_VARIABLES = ["PI_ROAM_PI_ENV_DAEMONS", "ESBUILD_BINARY_PATH"];
+const OWN_VARIABLES = ["PI_ROAM_PI_ENV_DAEMONS", "ESBUILD_BINARY_PATH", "LD_LIBRARY_PATH"];
 
 /** The checked piece's file in the channel folder `pieces`: its size and SHA-256 as the manifest gives them. */
 async function checked(pieces: string, piece: Piece): Promise<string> {
@@ -123,7 +123,7 @@ if (import.meta.main) {
 	await mkdir(out, { recursive: true });
 	check((await readdir(out)).length === 0, `${out} is not empty`);
 	const manifest = JSON.parse(await readFile(join(pieces, "manifest.json"), "utf8")) as Manifest;
-	const platform = NODE_PLATFORMS.find((candidate) => candidate === `${process.platform}-${process.arch}`);
+	const platform = POSIX_NODE_PLATFORMS.find((candidate) => candidate === `${process.platform}-${process.arch}`);
 	check(platform !== undefined, `no Node piece for ${process.platform}-${process.arch}`);
 	const nodePiece = manifest.pieces.node[platform!];
 	check(nodePiece !== undefined, `the manifest has no Node piece for ${platform}`);
@@ -187,6 +187,15 @@ if (import.meta.main) {
 		};
 		const server = row("pid");
 		check(server !== undefined, `pi-roam status: ${status}`);
+		// A runner with libatomic installed would otherwise pass even if the Node piece needed the system copy.
+		if (process.platform === "linux") {
+			const library = await realpath(join(build, "node", "lib", "libatomic.so.1"));
+			const maps = await readFile(`/proc/${server}/maps`, "utf8");
+			check(
+				maps.split("\n").some((line) => line.endsWith(` ${library}`)),
+				`server did not load ${library}`,
+			);
+		}
 		const top = row("supervisor") ?? server!;
 		// Every process of the Pi, checked when first seen: sampled while the apply builds (Chord stops esbuild's
 		// service when it is idle) and once a session's worker runs.
@@ -238,11 +247,10 @@ if (import.meta.main) {
 		await piRoam("stop", "--wait", "1").catch(() => undefined);
 	}
 
-	// p4's release test against the build, on its Node, with test:release's flags (as apps/p4-mac/scripts/smoke-app.sh
-	// runs it against the Mac app). Skipped: "under a nested install too" installs the build's package.json again with
-	// npm, and the build has neither; "`pi-roam plugin new --p4`" makes a plugin against a local release's tarballs
-	// (`install/package.json` beside them), which the build is not; "forks a session's worker" finds the server's
-	// children through /proc, which only Linux has (the worker ran above).
+	// p4's release test against the build, on its Node, with test:release's flags. Skipped: "under a nested install too"
+	// installs the build's package.json again with npm, and the build has neither; "`pi-roam plugin new --p4`" makes a
+	// plugin against a local release's tarballs (`install/package.json` beside them), which the build is not; "forks a
+	// session's worker" finds the server's children through /proc, which only Linux has (the worker ran above).
 	const skipped = [
 		"under a nested install too",
 		"own `pi-roam plugin new --p4`",

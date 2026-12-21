@@ -1,12 +1,13 @@
 // The pieces of the command-line install (docs/install.md "The pieces", "The manifest") for this checkout, written into
 // a folder laid out as a dl channel: `manifest.json` and `files/<file>`. The Node pieces come from nodejs.org's official
 // archives checked against apps/p4-mac/scripts/pins/pins.env, each with esbuild's binary of p4's version from npm,
-// checked against the repository's package-lock.json; the pi-env pieces from the daemons in packages/env/bin (CI's run
-// built them from the commit, env-daemons.yml with `stamp`; their version, the host's daemon's, names the pieces); the
+// checked against the repository's package-lock.json. Linux Node also gets its own libatomic (build needs ar and a
+// C++17 compiler). The pi-env pieces come from the daemons in packages/env/bin (CI builds them from the commit,
+// env-daemons.yml with `stamp`; their version, the host's daemon's, names the pieces). The
 // Pi Roam piece from `release:p4:local`'s install, built by the pinned Node, with what is not the same on every platform
 // taken out and replaced by relative links into the build's folder (`pi-env`, `node`), which the installer makes. Downloads are cached in the system's temporary folder and checked
 // again at every use; every download and command has a time limit. Run from the repository root (this machine must be
-// one of the Node pieces' platforms, and packages/env/bin must hold every system's daemon, as release:p4:local
+// a macOS or Linux host with unzip, and packages/env/bin must hold every system's daemon, as release:p4:local
 // requires; apps/p4-mac/scripts/nightly-daemons.sh puts the nightly's there):
 //   npm run pieces:p4:local -- --out /tmp/p4-pieces [--force]
 
@@ -26,38 +27,14 @@ const USAGE = `Usage: npm run pieces:p4:local -- --out <dir> [--force]
   --out <dir>   Where the channel goes, outside the repository: manifest.json and files/
   --force       Replace the manifest.json and files/ a previous run left in <dir>`;
 
-/**
- * Every platform pins.env pins Node for (those nodejs.org has an official build of), with the Node piece it gets:
- * `tar.gz` is built where "both" serves; `none` is pinned only, so the version moves for every platform at once:
- * Windows, whose `.zip` piece comes later (docs/install.md "Platforms").
- */
-export const NODE_PINS = {
-	"darwin-arm64": "tar.gz",
-	"darwin-x64": "tar.gz",
-	"linux-x64": "tar.gz",
-	"linux-arm64": "tar.gz",
-	"windows-x64": "none",
-	"windows-arm64": "none",
-} as const satisfies Record<string, "tar.gz" | "none">;
+/** Platforms the sh installer serves: only these have esbuild links in the shared Pi Roam piece. */
+export const POSIX_NODE_PLATFORMS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"] as const;
 
-/** A platform pins.env pins Node for. */
-export type PinnedPlatform = keyof typeof NODE_PINS;
+/** Every pinned platform gets a Node piece. */
+export const NODE_PLATFORMS = [...POSIX_NODE_PLATFORMS, "windows-x64", "windows-arm64"] as const;
 
-/** A platform with a Node piece. */
-export type NodePlatform = {
-	[P in PinnedPlatform]: (typeof NODE_PINS)[P] extends "tar.gz" ? P : never;
-}[PinnedPlatform];
-
-/** The platforms with a Node piece, in NODE_PINS' order. */
-export const NODE_PLATFORMS: readonly NodePlatform[] = pinnedPlatforms().filter(
-	(platform): platform is NodePlatform => NODE_PINS[platform] === "tar.gz",
-);
-
-/** NODE_PINS' platforms, in its order. */
-function pinnedPlatforms(): PinnedPlatform[] {
-	// Object.keys types its keys as string; NODE_PINS is a literal with exactly these.
-	return Object.keys(NODE_PINS) as PinnedPlatform[];
-}
+export type NodePlatform = (typeof NODE_PLATFORMS)[number];
+type BuildPlatform = (typeof POSIX_NODE_PLATFORMS)[number];
 
 /** A piece as the manifest names it. */
 export type Piece = { readonly file: string; readonly sha256: string; readonly size: number };
@@ -127,7 +104,7 @@ function byBytes(a: string, b: string): number {
  */
 export type NodePins = {
 	readonly version: string;
-	readonly hashes: Readonly<Record<PinnedPlatform, { readonly archive: string; readonly binary: string }>>;
+	readonly hashes: Readonly<Record<NodePlatform, { readonly archive: string; readonly binary: string }>>;
 };
 
 /**
@@ -145,17 +122,17 @@ export function nodePins(text: string): NodePins {
 		if (found === undefined || found === "") throw new Error(`install-pieces: pins.env has no ${key}`);
 		return found;
 	};
-	const suffix = (platform: PinnedPlatform): string =>
+	const suffix = (platform: NodePlatform): string =>
 		platform === "darwin-arm64" ? "" : `_${platform.toUpperCase().replace("-", "_")}`;
 	const hashes = Object.fromEntries(
-		pinnedPlatforms().map((platform) => [
+		NODE_PLATFORMS.map((platform) => [
 			platform,
 			{
 				archive: value(`NODE_ARCHIVE_SHA256${suffix(platform)}`),
 				binary: value(`NODE_BINARY_SHA256${suffix(platform)}`),
 			},
 		]),
-	) as Record<PinnedPlatform, { readonly archive: string; readonly binary: string }>;
+	) as Record<NodePlatform, { readonly archive: string; readonly binary: string }>;
 	return { version: value("NODE_VERSION"), hashes };
 }
 
@@ -199,10 +176,11 @@ export async function piRoamEntries(
 	// Dangling until the installer makes the build's `pi-env` link: Pi Roam finds the daemons in pi-env's `bin/`
 	// (src/daemons.ts), through links.
 	entries.push({ kind: "link", path: "node_modules/@earendil-works/pi-env/bin", target: "../../../pi-env" });
-	// esbuild resolves `@esbuild/<platform>/bin/esbuild` (its lib/main.js): each platform's package names the binary of
-	// the build's Node piece, so the piece holds no platform's binary.
+	// On POSIX esbuild resolves @esbuild/<platform>/bin/esbuild through a link to the Node piece. PowerShell
+	// installs @esbuild/win32-<arch>/esbuild.exe directly; no Windows package or link goes in the shared piece.
 	entries.push({ kind: "folder", path: "node_modules/@esbuild" });
-	for (const [platform, folder] of esbuild) {
+	for (const platform of POSIX_NODE_PLATFORMS) {
+		const folder = esbuild.get(platform)!;
 		const at = `node_modules/@esbuild/${platform}`;
 		entries.push(
 			{ kind: "folder", path: at },
@@ -283,13 +261,23 @@ const DOWNLOAD_MS = 600_000;
 const UNPACK_SECONDS = 300;
 
 /** The file `name` from `url` in the cache, downloaded when it is not there or not what `valid` accepts. */
-async function cached(url: string, name: string, valid: (bytes: Buffer) => boolean): Promise<string> {
+async function cached(
+	url: string,
+	name: string,
+	valid: (bytes: Buffer) => boolean,
+	fallback?: string,
+): Promise<string> {
 	const file = join(CACHE, name);
 	const kept = await readFile(file).catch(() => undefined);
 	if (kept !== undefined && valid(kept)) return file;
 	await mkdir(CACHE, { recursive: true });
 	console.log(`Downloading ${url}`);
 	const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_MS) });
+	// Only a removed file warrants trying the archive. Never retry a failed integrity check at another origin.
+	if (fallback !== undefined && (response.status === 404 || response.status === 410)) {
+		await response.body?.cancel();
+		return cached(fallback, name, valid);
+	}
 	if (!response.ok) throw new Error(`install-pieces: ${url}: ${response.status}`);
 	const bytes = Buffer.from(await response.arrayBuffer());
 	if (!valid(bytes)) throw new Error(`install-pieces: ${url} is not the pinned file`);
@@ -312,66 +300,180 @@ function hasIntegrity(bytes: Buffer, integrity: string): boolean {
 /** Unpacks `members` (all when none are named) of the archive `file` into `folder`. */
 async function unpack(file: string, folder: string, members: readonly string[] = []): Promise<void> {
 	await mkdir(folder, { recursive: true });
-	await bounded("tar", ["-xf", file, "-C", folder, ...members], { seconds: UNPACK_SECONDS });
+	// GNU tar on the Linux build runner cannot read Node's Windows zip archives.
+	if (file.endsWith(".zip")) {
+		await bounded("unzip", ["-q", file, ...members, "-d", folder], { seconds: UNPACK_SECONDS });
+	} else await bounded("tar", ["-xf", file, "-C", folder, ...members], { seconds: UNPACK_SECONDS });
 }
 
 /** A package of the repository's lock: where npm got it and its integrity. */
 type Locked = { readonly version: string; readonly resolved: string; readonly integrity: string };
 
-/** esbuild's binary package for each platform at p4's esbuild version, unpacked into `work`, checked against the lock. */
-async function esbuildPackages(
+/** The platform's esbuild package at p4's version, unpacked into `work` and checked against the lock. */
+export async function esbuildPackage(
+	platform: NodePlatform,
 	version: string,
 	lock: Readonly<Record<string, Locked>>,
 	work: string,
-): Promise<EsbuildPackages> {
-	const packages = new Map<NodePlatform, string>();
-	for (const platform of NODE_PLATFORMS) {
-		const locked = lock[`node_modules/@esbuild/${platform}`];
-		if (locked?.version !== version) {
-			throw new Error(`install-pieces: the lock has no @esbuild/${platform} ${version} (p4's esbuild)`);
-		}
-		const tgz = await cached(locked.resolved, `esbuild-${platform}-${version}.tgz`, (bytes) =>
-			hasIntegrity(bytes, locked.integrity),
-		);
-		const folder = join(work, `esbuild-${platform}`);
-		await unpack(tgz, folder, ["package/package.json", "package/bin/esbuild"]);
-		packages.set(platform, join(folder, "package"));
+): Promise<{ folder: string; binary: string }> {
+	const pkg = `@esbuild/${platform.replace("windows-", "win32-")}`;
+	const locked = lock[`node_modules/${pkg}`];
+	if (locked?.version !== version) {
+		throw new Error(`install-pieces: the lock has no ${pkg} ${version} (p4's esbuild)`);
 	}
-	return packages;
+	const tgz = await cached(locked.resolved, `esbuild-${platform}-${version}.tgz`, (bytes) =>
+		hasIntegrity(bytes, locked.integrity),
+	);
+	const folder = join(work, `esbuild-${platform}`);
+	const binary = platform.startsWith("windows-") ? "package/esbuild.exe" : "package/bin/esbuild";
+	await unpack(tgz, folder, ["package/package.json", binary]);
+	return { folder: join(folder, "package"), binary: join(folder, binary) };
 }
 
-/** The official Node archive of `platform`, from the cache or nodejs.org, checked against its pin. */
-function nodeArchive(pins: NodePins, platform: NodePlatform): Promise<string> {
-	const name = `node-${pins.version}-${platform}.tar.xz`;
-	return cached(
+/** The official Node archive, checked against its pin, and its top folder. */
+async function nodeArchive(pins: NodePins, platform: NodePlatform): Promise<{ file: string; top: string }> {
+	const top = `node-${pins.version}-${platform.replace("windows-", "win-")}`;
+	const name = `${top}.${platform.startsWith("windows-") ? "zip" : "tar.xz"}`;
+	const file = await cached(
 		`https://nodejs.org/dist/${pins.version}/${name}`,
 		name,
 		(bytes) => sha256(bytes) === pins.hashes[platform].archive,
 	);
+	return { file, top };
 }
 
-/** Node piece of `platform`: `bin/node` and `LICENSE` of the official build, and esbuild's binary as `bin/esbuild`. */
-async function nodePiece(
+// Debian 12's libatomic1 depends only on libc (GLIBC_2.14 on x64, GLIBC_2.17 on arm64), within Node's baseline.
+const GCC_VERSION = "12.2.0";
+const GCC = `${GCC_VERSION}-14+deb12u1`;
+const POOL = "pool/main/g/gcc-12";
+const DEBIAN = `https://deb.debian.org/debian/${POOL}`;
+// Update with GCC: the snapshot must have both libatomic packages and gcc-12-base.
+const SNAPSHOT = `https://snapshot.debian.org/archive/debian/20250601T000000Z/${POOL}`;
+const LIBATOMIC = {
+	"linux-x64": {
+		arch: "amd64",
+		triplet: "x86_64-linux-gnu",
+		sha256: "fbd4e154a6b444229ea002cc209df099209c0adc09102e5fd21239a3d2b55e2d",
+	},
+	"linux-arm64": {
+		arch: "arm64",
+		triplet: "aarch64-linux-gnu",
+		sha256: "1693aa13ce2b30d061a519fc28b77b9bab8c8e45804ced5969d99821e1bc2159",
+	},
+} as const;
+
+/** Debian retires superseded packages from its pool. The same pin applies to the archived copy. */
+export function debianPackage(name: string, hash: string): Promise<string> {
+	return cached(`${DEBIAN}/${name}`, name, (bytes) => sha256(bytes) === hash, `${SNAPSHOT}/${name}`);
+}
+
+/** Extract only the named regular file, never the package's symlinks. No dpkg or installation on the build host. */
+async function debFile(folder: string, name: string, hash: string, path: string): Promise<string> {
+	const file = await debianPackage(name, hash);
+	await mkdir(folder, { recursive: true });
+	await bounded("ar", ["x", file, "data.tar.xz"], { cwd: folder, seconds: UNPACK_SECONDS });
+	await unpack(join(folder, "data.tar.xz"), folder, [`./${path}`]);
+	return join(folder, path);
+}
+
+/** One pinned build tool for both architectures, built on the host (macOS or Linux). Only its GPLv3 text ships. */
+async function linuxTools(work: string): Promise<{ patchelf: string; notice: string }> {
+	const version = "0.19.3";
+	const name = `patchelf-${version}.tar.bz2`;
+	const archive = await cached(
+		`https://github.com/NixOS/patchelf/releases/download/${version}/${name}`,
+		name,
+		(bytes) => sha256(bytes) === "20dbe23e9dbc4ad769078a867ad002c04297a069ff93c95fb72242dd55d4dd6f",
+	);
+	await unpack(archive, work);
+	const source = join(work, `patchelf-${version}`);
+	const patchelf = join(work, "patchelf");
+	await bounded("c++", ["-std=c++17", join(source, "src/patchelf.cc"), "-o", patchelf], { seconds: 120 });
+
+	// libatomic1's copyright is a link to gcc-12-base's, including the GCC Runtime Library Exception.
+	const copyright = await debFile(
+		join(work, "gcc"),
+		`gcc-12-base_${GCC}_amd64.deb`,
+		"1896a2aacf4ad681ff5eacc24a5b0ca4d5d9c9b9c9e4b6de5197bc1e116ea619",
+		"usr/share/doc/gcc-12-base/copyright",
+	);
+	const notice = join(work, "LICENSE.libatomic");
+	await writeFile(
+		notice,
+		[
+			`libatomic.so.1 from Debian libatomic1 ${GCC}, unmodified. GPLv3 or later with GCC Runtime Library Exception 3.1.`,
+			`Corresponding source (download the .dsc and both archives, then run dpkg-source -x gcc-12_${GCC}.dsc):`,
+			`${DEBIAN}/gcc-12_${GCC}.dsc`,
+			`${DEBIAN}/gcc-12_${GCC_VERSION}.orig.tar.gz`,
+			`${DEBIAN}/gcc-12_${GCC}.debian.tar.xz`,
+			`Archive: https://snapshot.debian.org/package/gcc-12/${GCC}/`,
+			await readFile(copyright, "utf8"),
+			await readFile(join(source, "COPYING"), "utf8"),
+		].join("\n"),
+	);
+	return { patchelf, notice };
+}
+
+/** Node piece of `platform`: the checked Node runtime and esbuild's binary. */
+export async function nodePiece(
 	pins: NodePins,
 	platform: NodePlatform,
-	esbuild: { readonly version: string; readonly folder: string },
+	esbuild: { readonly version: string; readonly binary: string },
+	tools: Awaited<ReturnType<typeof linuxTools>>,
 	work: string,
 	files: string,
 ): Promise<Piece> {
-	const top = `node-${pins.version}-${platform}`;
+	const windows = platform.startsWith("windows-");
+	const { file: archive, top } = await nodeArchive(pins, platform);
 	const folder = join(work, "node", platform);
-	await unpack(await nodeArchive(pins, platform), folder, [`${top}/bin/node`, `${top}/LICENSE`]);
-	const node = join(folder, top, "bin", "node");
+	const nodePath = windows ? "node.exe" : "bin/node";
+	await unpack(archive, folder, [`${top}/${nodePath}`, `${top}/LICENSE`]);
+	const node = join(folder, top, nodePath);
 	if (sha256(await readFile(node)) !== pins.hashes[platform].binary) {
-		throw new Error(`install-pieces: ${platform}'s bin/node is not the pinned binary`);
+		throw new Error(`install-pieces: ${platform}'s ${nodePath} is not the pinned binary`);
 	}
-	const file = `node-${pins.version}-esbuild-${esbuild.version}-${platform}.tar.gz`;
-	const written = await writeTarGz(join(files, file), [
+	const ext = windows ? ".exe" : "";
+	const entries: TarEntry[] = [
 		{ kind: "file", path: "LICENSE", source: join(folder, top, "LICENSE"), executable: false },
 		{ kind: "folder", path: "bin" },
-		{ kind: "file", path: "bin/esbuild", source: join(esbuild.folder, "bin", "esbuild"), executable: true },
-		{ kind: "file", path: "bin/node", source: node, executable: true },
+		{ kind: "file", path: `bin/esbuild${ext}`, source: esbuild.binary, executable: true },
+		{ kind: "file", path: `bin/node${ext}`, source: node, executable: true },
+	];
+	const base = `node-${pins.version}-esbuild-${esbuild.version}-${platform}`;
+	if (platform === "linux-x64" || platform === "linux-arm64") {
+		const pin = LIBATOMIC[platform];
+		const library = await debFile(
+			folder,
+			`libatomic1_${GCC}_${pin.arch}.deb`,
+			pin.sha256,
+			`usr/lib/${pin.triplet}/libatomic.so.1.2.0`,
+		);
+		// The installer runs bin/node directly, as do supervisors and workers via process.execPath. A RUNPATH on
+		// just this executable works through every symlink without exporting LD_LIBRARY_PATH to agent commands.
+		await bounded(tools.patchelf, ["--set-rpath", "$ORIGIN/../lib", node], { seconds: 60 });
+		return writeLinuxNodePiece(files, base, entries, library, tools.notice);
+	}
+	const file = `${base}.tar.gz`;
+	return { file, ...(await writeTarGz(join(files, file), entries)) };
+}
+
+/** Published names are immutable. Changing the library, notice or ELF rewrite must change the cache key. */
+export async function writeLinuxNodePiece(
+	files: string,
+	base: string,
+	entries: readonly TarEntry[],
+	library: string,
+	notice: string,
+): Promise<Piece> {
+	const staging = join(files, `${base}.part`);
+	const written = await writeTarGz(staging, [
+		...entries,
+		{ kind: "folder", path: "lib" },
+		{ kind: "file", path: "lib/libatomic.so.1", source: library, executable: false },
+		{ kind: "file", path: "LICENSE.libatomic", source: notice, executable: false },
 	]);
+	const file = `${base}-atomic-${written.sha256.slice(0, 24)}.tar.gz`;
+	await rename(staging, join(files, file));
 	return { file, ...written };
 }
 
@@ -398,15 +500,16 @@ async function piEnvPieces(bin: string, version: string, files: string): Promise
 /** The Pi Roam piece of `build`: `release:p4:local`'s install built by `host`'s pinned Node, made the same for every platform. */
 async function piRoamPiece(
 	build: string,
-	host: { readonly pins: NodePins; readonly platform: NodePlatform },
+	host: { readonly pins: NodePins; readonly platform: BuildPlatform },
 	esbuild: { readonly version: string; readonly packages: EsbuildPackages },
 	work: string,
 	files: string,
 ): Promise<Piece> {
 	// The whole archive, so the build's npm is the pinned Node's too.
 	const folder = join(work, "host-node");
-	await unpack(await nodeArchive(host.pins, host.platform), folder);
-	const bin = join(folder, `node-${host.pins.version}-${host.platform}`, "bin");
+	const { file: archive, top } = await nodeArchive(host.pins, host.platform);
+	await unpack(archive, folder);
+	const bin = join(folder, top, "bin");
 	if (sha256(await readFile(join(bin, "node"))) !== host.pins.hashes[host.platform].binary) {
 		throw new Error(`install-pieces: ${host.platform}'s bin/node is not the pinned binary`);
 	}
@@ -429,11 +532,11 @@ async function piRoamPiece(
 	return { file, ...written };
 }
 
-/** The platform with a Node piece this machine is; throws on another. */
-function hostPlatform(): NodePlatform {
+/** The release build and its trial run on POSIX hosts only. */
+function hostPlatform(): BuildPlatform {
 	const platform = `${process.platform}-${process.arch}`;
-	const found = NODE_PLATFORMS.find((candidate) => candidate === platform);
-	if (found === undefined) throw new Error(`install-pieces: no Node piece is built for ${platform}, this machine`);
+	const found = POSIX_NODE_PLATFORMS.find((candidate) => candidate === platform);
+	if (found === undefined) throw new Error(`install-pieces: cannot build pieces on ${platform}`);
 	return found;
 }
 
@@ -489,7 +592,7 @@ if (import.meta.main) {
 	const node = nodePins(await readFile(join(pins, "pins.env"), "utf8"));
 	const daemons = join(REPOSITORY, "packages", "env", "bin");
 	// The host's daemon says the version: CI's carry their build's (`<version>-build.<build>`), as every system's of one
-	// run does; pi-roam-build.yml checks it names this build.
+	// run does; the Mac workflow's build-pi-roam checks it names this build.
 	const piEnvVersion = daemonVersion(
 		execFileSync(join(daemons, daemonPath(platform)), ["--version"], { encoding: "utf8", timeout: 60_000 }),
 	);
@@ -509,10 +612,13 @@ if (import.meta.main) {
 	const files = join(out, "files");
 	const work = await mkdtemp(join(tmpdir(), "p4-pieces-"));
 	try {
-		const packages = await esbuildPackages(esbuildVersion, lock.packages, work);
+		const packages = new Map<NodePlatform, string>();
+		const tools = await linuxTools(work);
 		const nodePieces: Record<string, Piece> = {};
-		for (const [at, folder] of packages) {
-			nodePieces[at] = await nodePiece(node, at, { version: esbuildVersion, folder }, work, files);
+		for (const at of NODE_PLATFORMS) {
+			const { folder, binary } = await esbuildPackage(at, esbuildVersion, lock.packages, work);
+			packages.set(at, folder);
+			nodePieces[at] = await nodePiece(node, at, { version: esbuildVersion, binary }, tools, work, files);
 		}
 		const piEnv = await piEnvPieces(daemons, piEnvVersion, files);
 		const built = await piRoamPiece(

@@ -4,7 +4,7 @@ How a person installs Pi Roam with one command, `curl … | sh`, from `dl.earend
 whole thing (the Pi Roam server and its machine) or only the machine (pi-env, enrolled with Radius). Built: the pieces
 and their manifest and the release workflow that builds and publishes them ("The build"), dl's manifest kind and the
 `sh` installer, and Radius's switch for macOS and Linux (its "Add machine" gives the machine mode's `sh` command);
-not yet: the PowerShell installer, so Radius's Windows command is still its own, marked experimental ([ERNDL-1827
+Windows has server pieces, but Radius's enrollment command is still its own, marked experimental ([ERNDL-1827
 Install Pi Roam from a terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the
 Windows app (`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and
 Linux first, then Windows.
@@ -29,7 +29,7 @@ The gateway defaults to production's, `https://radius.pi.dev`; Radius's commands
 enroll with staging. `PI_INSTALLER_DL_BASE` points the installer at another dl origin, for tests.
 
 The installer is a POSIX `sh` script served by pi.dev (`public/roam/install.sh` in the pi.dev repository), and a
-PowerShell script beside it (`install.ps1`), the machine mode first. They download only from `dl.earendil.com`.
+PowerShell script beside it (`install.ps1`), the server first on Windows. They download only from `dl.earendil.com`.
 
 ## The pieces
 
@@ -38,18 +38,25 @@ small file:
 
 | Piece | File | One per | Changes when | Machine | Both |
 | --- | --- | --- | --- | --- | --- |
-| Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>.tar.gz` | platform | the Node pin or Pi Roam's esbuild moves | no | its platform's |
+| Node | `node-<node>-esbuild-<esbuild>-<os>-<arch>` (Linux adds `-atomic-<digest>`) `.tar.gz` | platform | Node, esbuild or Linux runtime contents change | no | its platform's |
 | pi-env | `pi-env-<version>-<system>.tar.gz` | system pi-env ships for | every build (its version names it) | its system's | all eight |
 | Pi Roam | `pi-roam-<build>.tar.gz` | build | every build | no | yes |
 
 - **Node:** `bin/node` and `LICENSE` of the official build from nodejs.org, checked against the pinned hashes, the
-  binary unchanged (Node signs its macOS binaries); and `bin/esbuild`, the native binary of the esbuild version Pi Roam
+  binary unchanged on macOS (where Node signs it) and Windows; and `bin/esbuild`, the native binary of the version Pi Roam
   depends on (`apps/p4/package.json`), for the platform. No npm yet: Pi Roam starts every process of its own with
   `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
   Node version is the one `apps/p4-mac/scripts/pins/pins.env` pins with each platform's hashes (the unsuffixed ones
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node. It pins Windows x64's and arm64's too
-  (`_WINDOWS_X64`, `_WINDOWS_ARM64`: the official `.zip` and its `node.exe`), ahead of their Node piece, so a version
-  moves for every platform at once (`nodePins` refuses a pins.env without them).
+  (`_WINDOWS_X64`, `_WINDOWS_ARM64`: the official `.zip` and its `node.exe`). The build needs `unzip` for these;
+  the piece itself is `.tar.gz` for the `tar` shipped with Windows.
+- **Linux Node** needs `libatomic.so.1` even for `node --version`. A clean server may have glibc but no libatomic.
+  Each Linux Node piece includes `lib/libatomic.so.1` from Debian 12's `libatomic1` for that architecture and
+  `LICENSE.libatomic` with the notices, license and corresponding source links. After checking the official binary,
+  the builder sets its ELF `RUNPATH` to `$ORIGIN/../lib`. The loader can find this copy before the system cache,
+  even when the installer tests Node in staging or a worker runs it by real path. No launcher or shell sets
+  `LD_LIBRARY_PATH` for the agent's commands. The Linux file name includes the first 24 hex digits of the archive's
+  SHA-256, so a cached piece without the library cannot be reused. The manifest still checks the full digest.
 - **Plugin sources** use Node's own npm and the system's git and tar. `nodeNpm` in `src/plugin-sources/commands.ts`
   checks `lib/node_modules/npm` under the installation root, then `node_modules/npm` beside the executable. Only
   a `bin/node` layout also checks Homebrew's `libexec/lib/node_modules/npm` under that root.
@@ -71,7 +78,7 @@ small file:
   the same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
   build it starts; and relative links where the platform's files were, into the build's folder ("On disk"):
   `node_modules/@earendil-works/pi-env/bin -> ../../../pi-env`, where `src/daemons.ts` finds the daemons, and for each
-  platform with a Node piece `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
+  macOS and Linux platform `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
   `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
   `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its commit's
   committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/p4-mac/scripts/build-version.sh`).
@@ -79,13 +86,14 @@ small file:
 A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
 mode serves, including Termux and minimal containers, where `tar -J` often does not. An archive has no top folder: the
-Node piece holds `bin/node`, `bin/esbuild` and `LICENSE`; a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on
-Windows, still `.tar.gz`: "both" unpacks every system's with `tar`); the Pi Roam piece `bin/pi-roam` and
-`node_modules/`, its links dangling until the installer makes the build's `node` and `pi-env` links. The archives are
-always made on one runner (Linux x64, `pi-roam-build.yml`'s, below); on that runner an archive's bytes depend only on
-what it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755
-or 644, gzip level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset 9) is `0x03` on
-Linux and `0x13` on macOS, the only byte measured to differ.
+Node piece holds `bin/node`, `bin/esbuild` (both `.exe` on Windows), `LICENSE` and, on Linux, the library and its notice;
+a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on Windows, still `.tar.gz`: "both" unpacks every system's
+with `tar`); the Pi Roam piece `bin/pi-roam` and `node_modules/`, its links dangling until the `sh` installer makes
+the build's `node` and `pi-env` links. The archives are
+always made on one runner (Linux x64, the Mac workflow's `build-pi-roam`, below); on that runner an archive's bytes
+depend only on what it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and
+group 0, modes 755 or 644, gzip level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset
+9) is `0x03` on Linux and `0x13` on macOS, the only byte measured to differ.
 
 ### Platforms
 
@@ -95,7 +103,14 @@ Linux and `0x13` on macOS, the only byte measured to differ.
 | Linux x64, arm64 with glibc | yes | yes |
 | Linux with musl (Alpine) | no: nodejs.org has no official build | yes |
 | Android (Termux) | no: nodejs.org has no official build | yes |
-| Windows x64, arm64 | later: a `.zip` Node piece (the one `.zip`) and `install.ps1`'s both mode | yes |
+| Windows x64, arm64 | server only for first launch; no enrollment | Radius's separate installer |
+
+**Windows server:** format 2's `pieces.node["windows-<arch>"]` names
+`node-<node>-esbuild-<esbuild>-windows-<arch>.tar.gz`. The build gets esbuild from the lock's `@esbuild/win32-<arch>`.
+Under `%LOCALAPPDATA%\Pi\install\pi-roam\<build>`, PowerShell unpacks the shared Pi Roam piece without its POSIX
+links, the Node piece into `node/` and the daemons into `node_modules/@earendil-works/pi-env/bin/`. It places
+`esbuild.exe` at `node_modules/@esbuild/win32-<arch>/esbuild.exe`. `%LOCALAPPDATA%\Pi\install\bin\pi-roam.cmd`
+runs `node_modules/@earendil-works/p4/dist/pi-roam.js` with `node/bin/node.exe`. No symlink privileges are needed.
 
 The installer refuses "both" where it has no Node piece, on Android, and on musl (`ldd --version` says so, or a
 `/lib/ld-musl-*` loader exists; pi-env's `linux-*` daemons run there), and says `--machine` works there. After
@@ -120,7 +135,7 @@ tested.
 		"pi-roam": { "file": "pi-roam-202612140837.tar.gz", "sha256": "<hex>", "size": 37910354 },
 		"node": {
 			"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "<hex>", "size": 49071233 },
-			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", "sha256": "<hex>", "size": 53929869 }
+			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64-atomic-<digest>.tar.gz", "sha256": "<hex>", "size": 53929869 }
 		},
 		"piEnv": {
 			"android-arm64": { "file": "pi-env-1.10.0-build.202612140837-android-arm64.tar.gz", "sha256": "<hex>", "size": 2611216 },
@@ -143,7 +158,7 @@ installer reads. Any other reader parses it as JSON.
 
 `format` changes when a reader must know: format 1 named the build's piece `p4` (`p4-<build>.tar.gz`), format 2 names it
 `pi-roam`. Format 1 is no longer published: the channel holds a build of format 2, and a commit CI publishes is newer
-than the channel's, so `publish-pieces.sh` and `pi-roam-build.yml` read only format 2 (`publish-pieces.sh` refuses any
+than the channel's, so `publish-pieces.sh` and `build-pi-roam` read only format 2 (`publish-pieces.sh` refuses any
 other). The installer, in pi.dev's repository, still reads both (the key by the format) and refuses any other with "run
 the current one"; dl still takes both.
 
@@ -179,32 +194,38 @@ the 100 MB a request body may carry (a Node piece about 50 MB, the Pi Roam piece
 
 ## The build
 
-A run builds Pi Roam once, and the Mac app and the command ship that one build (`pi-roam-release.yml` still builds its
-own for its release test). `pi-roam-build.yml`'s job `pi-roam` (Linux x64, no environment, no key) runs steps 1 and 2
-and hands the channel folder on as one tar, `pi-roam-build.tar`, which every job that takes it checks by its sha256 and
-its entries before it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). The Mac app's release workflow,
-`pi-roam-mac-release.yml`, calls it for the run's own commit, beside `pi-roam-release.yml`'s release test on that
-commit. Its `build-app` job assembles the app's runtime from the tar (`apps/p4-mac/scripts/payload.sh`: the Pi Roam
-piece, the darwin-arm64 Node piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links
-replaced by what they name); for the nightly, when its `check` job says the run publishes (main, `ci.yml` passed, newer
-than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and the release test passed too,
-`publish-cli` runs step 3.
+A run of the Mac app's workflow, `pi-roam-mac-release.yml`, builds Pi Roam once for its own commit, and the Mac app and
+the command ship that one build. Its job `build-pi-roam` (Linux x64, no environment, no key) runs steps 1 and 2, step 2
+being the one run of Pi Roam's release test (the npm form is tested where it is published, `build-binaries.yml` with
+`pi-roam-release.yml`), and hands the channel folder on as one tar, `pi-roam-build.tar`, which every job that takes it
+checks by its sha256 and its entries before it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). Its `build-app` job
+assembles the app's runtime from the tar (`apps/p4-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node
+piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links replaced by what they name);
+for the nightly, when its `check` job says the run publishes (main, `ci.yml` passed, newer than the channel's:
+`apps/p4-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests passed too, `publish-cli` runs
+step 3.
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
    - the Node pieces from nodejs.org's archives, checked against `pins.env`, with esbuild's binary of Pi Roam's version
-     for each platform from npm, checked against the repository's `package-lock.json` integrity;
+     for each platform from npm, checked against the repository's `package-lock.json` integrity. Building all pieces
+     also needs `ar` and a C++17 compiler on the build host. `linuxTools` builds the pinned PatchELF source once for
+     both Linux targets. The tool source and Debian packages are checked against pinned SHA-256s. If Debian's pool
+     no longer has a package (404 or 410), the builder tries the same file at `snapshot.debian.org` under the same
+     pin. A hash mismatch at either source fails the build. When updating the GCC pins, check that the snapshot
+     contains both `libatomic1` packages and `gcc-12-base` and update its timestamp if needed;
    - the pi-env pieces from the daemons in `packages/env/bin/`: in CI the run's own build of them from the commit
-     (`env-daemons.yml` with `stamp`, the artifacts `pi-env-*`, which `pi-roam-build.yml` checks name this build),
+     (`env-daemons.yml` with `stamp`, the artifacts `pi-env-*`, which `build-pi-roam` checks name this build),
      locally the latest nightly's (`apps/p4-mac/scripts/nightly-daemons.sh`);
    - the Pi Roam piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every
      daemon (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the
      release's folder;
 2. `npm run pieces:p4:trial -- --pieces <dir> --out <dir>` (`scripts/install-trial.ts`) installs this machine's pieces
    in the layout below, runs `pi-roam` through its link (start, `apply`, a session's worker, stop; none of its processes
-   has `PI_ROAM_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and Pi Roam's release test against the build, on its Node;
+   has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`) and Pi Roam's release test on its Node.
+   On Linux it checks the server's memory map for the packaged libatomic, so a system copy can't hide a broken runtime;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
-   pi-roam's channel under that lock (pick asked the app's; only a commit newer than pi-roam's publishes), then
+   pi-roam's channel under that lock (`check` asked the app's; only a commit newer than pi-roam's publishes), then
    `apps/p4-mac/scripts/publish-pieces.sh`, `publish.sh`'s sibling for a manifest, checks every piece against the
    manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
    that dl serves the manifest byte for byte. It is a job of its own in the Mac app's environment (`p2-mac-release`),
@@ -214,8 +235,8 @@ than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and t
 
 ## On disk
 
-The pieces are kept apart, each once, and a build is a folder that points at the pieces it runs with. The folder is
-in the layout of `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/install` on
+On macOS and Linux the pieces are kept apart, each once, and a build is a folder that points at the pieces it runs
+with. The layout follows `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/install` on
 macOS, `$XDG_DATA_HOME/pi/install` on Linux (default `~/.local/share/pi/install`). The Mac app's `runtime` folder is
 not used: a server started from there is the app's.
 
@@ -269,8 +290,8 @@ Radius's control plane serves pi-env's installers today (`radius/packages/contro
 1. `mintPiServerEnrollment` (`radius/packages/control-plane/src/pi-servers.ts`) gives pi.dev's commands: done for `sh`
    (`curl -fsSL https://pi.dev/roam/install.sh | PI_ENV_CODE=CODE sh -s -- --machine --gateway URL`); the PowerShell
    command stays Radius's `/pi-env/install.ps1`, shown as experimental in Pi and in Radius, until pi.dev has
-   `install.ps1`;
-2. once pi.dev has both scripts, Radius's two routes redirect to them (`curl -L` and `irm` follow redirects, so
+   machine mode in `install.ps1`;
+2. once both scripts support machine mode, Radius's two routes redirect to them (`curl -L` and `irm` follow redirects, so
    commands already shown keep working);
 3. once the shown commands have expired with their enrollment codes, the routes, the scripts and their tests are
    removed.

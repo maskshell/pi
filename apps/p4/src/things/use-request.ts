@@ -1,13 +1,66 @@
 // The page's live read of one request and the actions of this visit, shared by cards and the Inbox.
 
-import { type Context, checkValue, epochNow, isChordError, type JsonValue } from "@earendil-works/p4/v1";
+import { type Context, checkValue, epochNow, isChordError, type JsonValue, type PersonId } from "@earendil-works/p4/v1";
 import { PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { accessOf } from "./inbox-revision.ts";
 import { Me } from "./me.ts";
-import { Request, type RequestId, RequestInbox, type RequestView } from "./request-contract.ts";
-import { ChoiceForm, type RequestFormProps, type RequestLocation, RequestViews } from "./request-forms.ts";
+import { QuestionAnswer, Request, type RequestId, RequestInbox, type RequestView } from "./request-contract.ts";
+import { type Choice, ChoiceForm, type RequestFormProps, type RequestLocation, RequestViews } from "./request-forms.ts";
 
 type Detail = { kind: "ready"; view: RequestView } | { kind: "failed" | "unavailable" };
+
+/** How a request settled, as its words need it (the card's outcome line, a settlement's row in a transcript). */
+export type RequestSettlement = {
+	readonly kind: NonNullable<RequestView["outcome"]>["kind"];
+	/** Who answered or declined, when the reader may see it and one person did. */
+	readonly by?: { readonly person: PersonId; readonly name: string };
+	/** What was answered: one of the default form's choices (its label), or a written answer's text. */
+	readonly answer?:
+		| { readonly kind: "choice"; readonly label: Choice["label"] }
+		| { readonly kind: "text"; readonly text: string };
+};
+
+/** `view`'s outcome as `RequestSettlement`; `choices`, its default form's, name a choice answered. */
+function settledOf(view: RequestView, choices: readonly Choice[] | undefined): RequestSettlement | undefined {
+	const { outcome } = view;
+	if (outcome === null) return undefined;
+	if (outcome.kind === "declined")
+		return outcome.by === undefined || outcome.name === undefined
+			? { kind: "declined" }
+			: { kind: "declined", by: { person: outcome.by, name: outcome.name } };
+	if (outcome.kind !== "resolved") return { kind: outcome.kind };
+	const answered = (outcome.answers ?? view.answers ?? []).filter(({ answer }) => answer !== null);
+	const [one] = answered;
+	// One person answered: their own answer, by them (a custom rule's result may decide otherwise than they answered).
+	// Several, or none shown: the result, by nobody.
+	if (answered.length === 1 && one?.name !== undefined) {
+		const answer = answerOf(one.answer, choices);
+		return {
+			kind: "resolved",
+			by: { person: one.person, name: one.name },
+			...(answer === undefined ? {} : { answer }),
+		};
+	}
+	const answer = answerOf(outcome.result, choices);
+	return { kind: "resolved", ...(answer === undefined ? {} : { answer }) };
+}
+
+/** A resolved request's result as a choice of `choices` (each one field of a scalar, or none) or a written text. */
+function answerOf(result: JsonValue | undefined, choices: readonly Choice[] | undefined): RequestSettlement["answer"] {
+	if (result === undefined) return undefined;
+	// Checked just before: `checkValue` doesn't narrow.
+	if (checkValue(QuestionAnswer, result) === undefined)
+		return { kind: "text", text: (result as { readonly text: string }).text };
+	if (typeof result !== "object" || result === null || Array.isArray(result)) return undefined;
+	const fields = Object.entries(result);
+	const choice = choices?.find(({ value }) => {
+		// A default form's choice is an object of at most one scalar field (`choicesOf`).
+		const wanted = Object.entries(value as Record<string, JsonValue>);
+		return wanted.length === fields.length && wanted.every(([name, scalar]) => result[name] === scalar);
+	});
+	return choice === undefined ? undefined : { kind: "choice", label: choice.label };
+}
 
 /** An inline action belongs only to the committed entry at the server's authorized address. */
 function matches(view: RequestView, at: RequestLocation | undefined): boolean {
@@ -21,7 +74,10 @@ function matches(view: RequestView, at: RequestLocation | undefined): boolean {
 	);
 }
 
-/** Read the selected request. A revision, reconnect or write invalidates both the displayed data and the actions. */
+/**
+ * Read the selected request. A revision, reconnect or write invalidates its actions until a fresh read; `shown` keeps the
+ * last read's display meanwhile, unless access changed or the link was lost since (see `stillShown`).
+ */
 export function useRequest(request: RequestId | undefined, options?: { at?: RequestLocation; onRefresh?: () => void }) {
 	const [retaking, setRetaking] = useState(false);
 	const { at, onRefresh } = options ?? {};
@@ -42,6 +98,12 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	const revision = inbox.kind === "ready" ? inbox.held.data.revision : undefined;
 	const connection = useRegistry(PageConnection);
 	const connected = connection === undefined || connection === "connected";
+	// Each link the page has had: a read made over an earlier one may be older than anything the server sends after a
+	// reconnect (access lost meanwhile), so it is never shown again.
+	const [link, setLink] = useState(0);
+	useEffect(() => {
+		if (!connected) setLink((before) => before + 1);
+	}, [connected]);
 	const read = useAction(held).overlap;
 	const write = useAction(held);
 	const [retry, setRetry] = useState(0);
@@ -66,8 +128,8 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	// A successful write that advanced revision has already triggered its reread.
 	const refresh = attempt?.visit !== visit || (sent && attempt.revision !== revision) ? undefined : attempt;
 	const generation = useMemo(
-		() => ({ visit, revision, retry, connected, refresh }),
-		[visit, revision, retry, connected, refresh],
+		() => ({ visit, revision, retry, connected, link, refresh }),
+		[visit, revision, retry, connected, link, refresh],
 	);
 	const active = useRef<typeof generation | undefined>(undefined);
 	useLayoutEffect(() => {
@@ -143,12 +205,24 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 		[formFor],
 	);
 	const [draft, setDraft] = useState<{ visit: typeof visit; type: string; value: JsonValue }>();
-	// The previous projection can keep an opted-in draft mounted, but never supply the visible request or its actions.
+	// The previous projection can keep an opted-in draft mounted, but never supplies actions: those wait for a fresh read.
 	const previous =
 		connected && !showing && result?.generation.visit === visit && result.read.kind === "ready"
 			? result.read.view
 			: undefined;
+	// It also stays shown while a reread is on its way (an answer just sent, another request's change), so the card keeps
+	// its words instead of flashing its placeholder; unless access changed since it was read (a role, a place, a move),
+	// or it was read over an earlier link: then it may show what the reader no longer may see, and goes at once.
+	const stillShown =
+		previous !== undefined &&
+		result?.generation.link === link &&
+		revision !== undefined &&
+		result.generation.revision !== undefined &&
+		accessOf(result.generation.revision) === accessOf(revision)
+			? previous
+			: undefined;
 	const source = view ?? previous;
+	const shown = view ?? stillShown;
 	const form = source && formFor(source);
 	const supported =
 		form !== undefined &&
@@ -226,11 +300,14 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 		() => (hold.kind === "failed" ? setRetaking(true) : setRetry((before) => before + 1)),
 		[hold.kind],
 	);
+	const settled = useMemo(() => (shown === undefined ? undefined : settledOf(shown, form?.choices)), [shown, form]);
 	return useMemo(
 		() => ({
 			view,
-			icon: view && form?.icon,
-			title: view && (form?.title ?? view.title),
+			shown,
+			settled,
+			icon: shown && form?.icon,
+			title: shown && (form?.title ?? shown.title),
 			canAnswer,
 			supported,
 			iconFor,
@@ -240,6 +317,19 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			unavailable,
 			retry: retryRead,
 		}),
-		[view, form, canAnswer, supported, iconFor, renderDescription, renderForm, failed, unavailable, retryRead],
+		[
+			view,
+			shown,
+			settled,
+			form,
+			canAnswer,
+			supported,
+			iconFor,
+			renderDescription,
+			renderForm,
+			failed,
+			unavailable,
+			retryRead,
+		],
 	);
 }

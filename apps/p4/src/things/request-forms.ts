@@ -35,7 +35,8 @@ export type RequestFormProps<I, A> = {
 	decline(why?: string, ctx?: Context): Promise<void>;
 };
 
-type Choice = { readonly value: JsonValue; readonly label: boolean | string | undefined };
+/** One of a default form's answers: its value, and its button's label (none: Allow; a boolean: Yes or No). */
+export type Choice = { readonly value: JsonValue; readonly label: boolean | string | undefined };
 export type ChoiceFormProps = RequestFormProps<JsonValue, JsonValue> & { readonly choices: readonly Choice[] };
 export const ChoiceForm = defineComponent<ChoiceFormProps>("pi.things.choice-form");
 
@@ -52,7 +53,7 @@ type FormOptions<I> = {
 	readonly title?: MessageData;
 	/** Inline text for the Inbox row, card and sheet when the description needs page-local names. */
 	readonly description?: ComponentType<{ readonly input: I }>;
-	/** Keep a draft field mounted while refreshing. Hide all content from the previous read in this state. */
+	/** Keep a draft field mounted while refreshing (the last read's words stay shown; its actions wait for a fresh read). */
 	readonly keepDraft?: boolean;
 };
 
