@@ -2,18 +2,19 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is seven small plugins in [`recipes/`](recipes/): `rc-counter`
+[`target-api.md`](target-api.md) is the design. The code is eight small plugins in [`recipes/`](recipes/): `rc-counter`
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
-Read on a machine reach) and `rc-ops` (server code and people driving a real
-server). Every block below is an excerpt from those checked files,
+Read on a machine reach), `rc-ops` (server code and people driving a real
+server) and `rc-approvals` (a gate a person answers: bash rules and approvals). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests
 (`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
-declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.ops`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`; [target-api.md](target-api.md)
+declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.ops`,
+`acme.approvals`), made by
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -3072,6 +3073,7 @@ const BIG_COUNTS = [
 
 - Key the question by the arguments, so a yes never applies to another call; whatever shows the question hands the
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
+  To ask a person, raise a request from the call: [the next recipe](#i-want-a-person-to-approve-an-agents-tool-call).
 - Wakes, order and a throwing hook: [`harness.md`](harness.md) "Hooks while held"; this gate stays installed when
   the last tally goes (it is the tools', not a part's).
 
@@ -3080,6 +3082,160 @@ Test it: a hook is a function. Take it from the kind's declaration as the worker
 "come with the big-count gate").
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
+
+### I want a person to approve an agent's tool call
+
+A gate that asks a person: it parks the call, raises a request from it (its card shows under the call, and in the
+Inbox of the people who may answer), and lets the call run or refuses it once the request settles. Declare the request
+with `notice: false`: its settlement wakes the parked call (`RequestSettled`, from `/v1/worker`) instead of placing a
+status entry that would start a turn of its own.
+
+```ts
+// rc-approvals/contract.ts
+/** Run `command`? A person in the session (Participant or above) answers; the first answer settles it. */
+export const BashApproval = approvalsPlugin.request("bash", {
+  version: 1,
+  input: obj({ command: str({ max: 20_000 }), because: str({ max: 400 }) }),
+  answer: obj({ allow: bool() }),
+  answeredBy: { atLeast: participant },
+  // Raised by the session's agents, from the call the gate parks: its card shows under that call.
+  raisedBy: "agents",
+  workerRaise: true,
+  // The parked call learns the answer itself (`RequestSettled`): no status entry, so no turn of its own.
+  notice: false,
+  title: messages.message("requestTitle"),
+  describe: ({ command }) => `Run: ${command}`,
+  waiting: "Waiting for a person to approve the command",
+});
+```
+```ts
+// rc-approvals/worker.ts
+import {
+  type Context,
+  contribute,
+  defineFacet,
+  type JsonValue,
+  type RequestId,
+  type SessionId,
+  SessionRequestWrites,
+  withTicks,
+} from "@earendil-works/p4/v1";
+import {
+  chord,
+  hook,
+  RequestSettled,
+  type RequestSettledValue,
+  raiseAsAgents,
+  ToolTask,
+  WorkerRuntime,
+  withRequestInvocation,
+} from "@earendil-works/p4/v1/worker";
+import { againAll, againWhen, thingHarness } from "@earendil-works/p4/v1/worker/harness";
+import { BashApproval, RulesKind } from "./contract.ts";
+import { approvalsPlugin } from "./plugin.ts";
+import { decide, parseRules, type Rules } from "./rules.ts";
+
+/** The tool the gate is on: Durable's bash, the same name in a script's nested calls. */
+const BASH = "bash";
+
+/** Why the request is raised, as its card and the Inbox show it. */
+const WHY = "The agent wants to run a command the bash rules ask about.";
+
+/** The longest command a person is asked about: a longer one can't be shown whole, so it is refused. */
+const COMMAND_MAX = 20_000;
+
+/** The longest reason (`because`, the rule that asked) the request shows. */
+const BECAUSE_MAX = 400;
+
+/** What the gate asked about in a call's task: the request, and the command a person reads in it. */
+type Asked = { readonly request: RequestId; readonly command: string };
+
+/** The memo of a call's task holding its `Asked`. */
+const ASKED = approvalsPlugin.id("asked");
+
+/** The gate on session `session`'s bash calls under `rules` (one parsed text per rules thing held). */
+function gate(session: SessionId, rules: readonly Rules[]) {
+  return hook(ToolTask, {
+    beforeTool: async (call, api, context) => {
+      if (call.name !== BASH) return undefined;
+      const command = typeof call.arguments.command === "string" ? call.arguments.command : "";
+      const asked = await api.memo<Asked>(ASKED, context);
+      if (asked !== undefined && asked.command !== command)
+        return { block: "The command changed after a person was asked about it." };
+      const decision = decide(rules, command);
+      if (decision.verdict !== "ask") {
+        // Decided without the answer (the rules changed while it waited): the question goes.
+        if (asked !== undefined) await withdraw(session, asked.request, context);
+        if (decision.verdict === "allow") return undefined;
+        return { block: `The bash rules refuse this command (${decision.because}).` };
+      }
+      if (command.length > COMMAND_MAX)
+        return { block: `This command is too long to show a person whole (${command.length} characters).` };
+      const settled = asked === undefined ? undefined : await api.readSignal(RequestSettled, asked.request, context);
+      if (settled?.kind === "value") return approved(settled.value) ? undefined : { block: refusal(settled.value) };
+      // Not answered yet: raised from the call it gates; the same call raises the same request again.
+      const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
+      const input = { command, because: decision.because.slice(0, BECAUSE_MAX) };
+      let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
+      try {
+        receipt = await raiseAsAgents(BashApproval, { input, why: WHY }, withRequestInvocation(gated, context));
+      } catch (error) {
+        // A pass while the type isn't back (its plugin reloading) waits on the request already asked.
+        if (asked === undefined) throw error;
+        return { sleep: { signals: [RequestSettled.key(asked.request)] } };
+      }
+      if (asked === undefined) await api.memo<Asked>(ASKED, { request: receipt.request, command }, context);
+      // Closed with no wake to come (its session archived while it waited): refused, never parked for good.
+      if (receipt.status !== "open" && receipt.status !== "resolved")
+        return { block: refusal({ status: receipt.status }) };
+      return { sleep: { signals: [RequestSettled.key(receipt.request)] } };
+    },
+  });
+}
+
+/** Whether a settlement says run it: resolved with a yes. */
+function approved({ status, result }: RequestSettledValue): boolean {
+  return status === "resolved" && isAllow(result);
+}
+
+/** Whether a resolved request's result is a yes (`{ allow: true }`): stored JSON. */
+function isAllow(result: JsonValue | undefined): boolean {
+  return typeof result === "object" && result !== null && "allow" in result && result.allow === true;
+}
+```
+```ts
+// rc-approvals/server.ts
+  serveRequestTypes(self, [BashApproval]);
+```
+```tsx
+// rc-approvals/web.tsx: a yes or no, the default form for an answer of one boolean
+  requestForm(self, BashApproval);
+```
+
+- The gate runs again on every wake (the answer, an install, a reopened harness). It keeps what it asked in the call's
+  task (`api.memo`): a pass after the answer reads `RequestSettled` and decides; one before it raises again (the same
+  call raises the same request, and its receipt tells a request closed while no wake could come, an archived session's)
+  and parks again. A raise that fails then (the type's plugin reloading) parks on the request already asked.
+- An approval is for the command a person read: a call whose command changed since (an earlier hook rewrote it) is
+  refused, and one too long to show whole is never asked about.
+- A call decided without the answer (the rules changed while it waited) withdraws its request: nobody is left asked
+  about a command that already ran or was refused.
+- Things delivers the settlement to the worker once its parts are back (after a restart too), so the woken call finds
+  its gate installed. A gate whose plugin is gone is gone: a call it parked runs without it, as a removed gate's does.
+- `RequestSettled` carries the status and a resolved request's result (here `{ allow }`): a "No" resolves, a decline
+  declines; both refuse.
+- `notice: false` is the type's when the request is raised: a type gone or changed by the settlement decides nothing.
+  Raise it at the session (the default): its wake goes with the session.
+- A part's gate (`thingHarness`, here the rules kind's part, installed while its rules are held) gates another
+  plugin's tool (the coding tools' bash); a kind's own gate (`thingTools({ hooks })`, the previous recipe) its tools.
+- A request raised by server code instead (no call to wake) is followed with `RequestOutcomeOf` (`/v1/server`).
+
+Test it end to end: a real server with real workers and the test model calling bash
+(`rc-approvals/test/e2e.test.ts`: allowed, approved, answered no, declined, denied, approved across a server
+restart, and run once the rules allow it while it waits, its question withdrawn).
+
+See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
+[§13](target-api.md#13-requests-and-the-inbox) "Deliver".
 
 ---
 
@@ -3473,6 +3629,31 @@ import { messages } from "../messages.ts";
 
 it("has every text", () => checkCatalog(messages));
 ```
+
+A part of the page inside a sentence (a picker, a chip, a name in bold) is one of the message's values, never a
+sentence split into messages around it: the page passes `slot(index)` as the value, and `Sentence` puts the part where
+the language put its slot (a German or Japanese sentence orders its words around it as it must).
+
+```ts
+// rc-gauge/messages.ts (en)
+    setBy: (person: string) => `Set by ${person}`,
+```
+```tsx
+// rc-gauge/meter-view.tsx
+import { Sentence, slot, useMessages } from "@earendil-works/p4/v1/web";
+
+  const { t } = useMessages(messages);
+  return (
+    <p>
+      <Sentence slots={[<b key="person">{name}</b>]} text={t("setBy", slot(0))} />
+    </p>
+  );
+```
+
+A slot's value is a mark, not the part's words: a catalog never looks at it (the Chinese catalogs' spacing helpers
+leave it alone; the page sets the part apart). Drawing the words yourself (styled, or punctuation kept on the part's
+line): `sentenceParts(text)` cuts the text into `{ kind: "text", text }` and `{ kind: "slot", index }`, as the coding
+app's start screen does (`apps/p4/plugins/coding/start-where.tsx`).
 
 See: target [§2, §5](target-api.md#5-a-things-page-side-thingpage); [`plugins.md`](plugins.md).
 
