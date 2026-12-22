@@ -4069,7 +4069,7 @@ update and stop are the main agent's (`scope: "main"`):
 tools.pi__subagents__tools__spawn({ name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, wait | once, schema })   // main only
 tools.pi__subagents__tools__send({ to: "reviewer" | "main", message, wait })   // main → subagent (restores an archived one); a steer
 tools.pi__subagents__tools__answer({ name })   // now, never waiting: { state: working | idle | failed | stopped, text?, result? }
-tools.pi__subagents__tools__update({ name, model, location, tools })             // main only; null: inherited again
+tools.pi__subagents__tools__update({ name, model, location, tools })             // main only; null: yours again
 tools.pi__subagents__tools__stop({ name, archive })                               // main only; no report of its own stop
 tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools the main agent may give, one line each
 ```
@@ -4082,8 +4082,9 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   it; a script's waiting spawn leaves it to the carrier). A model the session's model providers don't offer is refused
   by `addAgent` (at `update`, by `setModel`): "model … is not offered to session …". One they offer that the session
   hasn't used yet needs nothing more: once A's row names it, the worker fetches its definition, as for any model its
-  settings name, and readiness waits for it. A subagent never runs on another model than the one asked for: a model
-  still missing on the worker once it is ready (a kind without request code there) is never submitted; the spawn
+  settings name, and readiness waits for it. A spawn never runs on another model than its row names (after a
+  later choice the worker can't load yet, the subagent stays on its previous model until it loads): a model still
+  missing on the worker once it is ready (a kind without request code there) is never submitted; the spawn
   answers "It never ran: … the task was not sent." and the carrier reports it, as after a restart. A spawn cut off
   before A's row leaves an anchor no row
   names: the worker ends it, its carrier with it, when the harness opens. Names are unique among the subagents not
@@ -4143,8 +4144,13 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   passed (whatever else that round called: an `afterTools` hook's task ends it) and the call resolves with
   `{ result }`; a run without it is asked once more. Without `schema` there is no `reply` and no second ask: the
   answer is its final text.
-- **Settings:** `update({ model: null })` drops the subagent's own model: it takes its owner conversation's model
-  again, as at its spawn.
+- **Model:** a subagent's row names a real model, and it changes only when someone changes that subagent's: a switch
+  nobody asked for costs a prompt cache miss, and a worker loads only the models rows name. So A copies main's model as
+  it is then (the session row's, which every pick for main writes) into the subagent's row, in the write itself:
+  at `addAgent` without a model (left out or `null`; a fork too, whatever main ran on at the fork point), and at
+  `setModel` with `null` (`update({ model: null })`, the subagent's own `configure({ model: null })`). While main has no
+  model there is none to copy: a `null` row takes its owner's agent's. `location: null` is no copy: the subagent works
+  where its owner does.
 - **Archive** stops a subagent's work as a person's Stop does (`stopConversation` on the worker, when a run is under
   way), then withdraws what stays queued, kept inputs too (`emptyQueue`: nobody places a put-away conversation's
   queue; queued writes stay); Durable's Stop of the main conversation never reaches a subagent (the background anchor
@@ -4304,7 +4310,7 @@ What the session does with it:
   model the calling conversation runs on now (Durable's `agent()`, which follows A's row once the worker applied it), as
   the composer's picker writes the whole choice from A's row and its pick in flight; of two changes at once the last
   commit wins, so the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model`
-  with a level, `thinking` a level. It answers the settings as written and `note`, when they apply: a model and a
+  with a level, `thinking` a level. It answers the settings as `config` does and `note`, when they apply: a model and a
   location from the conversation's next tool call or request, later calls of the same script too (a move "You work in
   <folder> on <machine> from your next tool call or request."); an agent's move records no recent folder (a person's does). `config` and `configure` give
   `model` and `location` as the calling conversation's own, else the main conversation's, else the session's. No
@@ -6875,9 +6881,9 @@ wait on a session's worker): the page holds the prompt plugin's `AgentsFilesList
 reaches on the machine at `workspace` (`placeAccess`: Use or Read; agents not), with the machine's kind and where its
 look may go (`within`: `place` for Read, which looks only at a placed folder inside the place's folders, never the
 home, and shows only the files found inside them: no parent folder's file, no global one) as its admission. It answers
-`status` (`reading`, `failed`: no rows, `found`) and `files`, a list of every file any switch could give,
-each with its place in prompt order, its full path, its switch and which candidates are one file (a folder reached
-twice: the machine's global folder again by the walk, or through a link); the page keeps those the shown thing's
+one value, `looked`: `{ kind: "reading" }`, `{ kind: "failed" }`, or `{ kind: "found", files }` with every file any
+switch could give in prompt order, each with its full path, its switch and which candidates are one file (a folder
+reached twice: the machine's global folder again by the walk, or through a link); the page keeps those the shown thing's
 switches turn on, then the first of each file, as the prompt reads them. Behind it one server-local object per location
 (`AgentsFilesAt { machine, kind, folder }`) serves every holder: it reaches the machine through the keeper
 (`MachineConnections`) and the server's own machine directly, watches the candidates (each of pi's five names in the
@@ -6912,17 +6918,19 @@ place a conversation works at now (`OpenHarness.locations`), as the session's ag
 is admitted by what the caller reaches on the machine at `workspace` (`placeAccess`: a person's Use or Read, a session's
 agents' Work), with the machine's kind and `within` as its admission; for Read the look is bound to the place's folders
 (a folder outside them, or one that is no placed one, looks as `failed`; skills outside them, machine-wide ones, are
-left out): `status` (`reading`, `failed`: no rows, `found`), `skills` a list of
-each skill (its place in the order found, name, description, full path, source `user` or `project`,
-`disableModelInvocation`) and `skipped` a list of each `SKILL.md` left out for having no description (place, path,
-source); a skill's change sends that row. Behind it one server-local `SkillsAt { machine, kind, folder }`
+left out). It answers one value, `looked`, so a look is never found without its contents: `{ kind: "reading" }`,
+`{ kind: "failed" }`, or `{ kind: "found", skills, skipped }`, each skill in the order found (name, description, full
+path, source `user` or `project`, `disableModelInvocation`) and each `SKILL.md` left out for having no description
+(path, source); a skill's change sends that skill's alone, a look finding the same nothing. Behind it one server-local
+`SkillsAt { machine, kind, folder }`
 per location serves every holder, as `AgentsFilesAt` does: the machine reached through the keeper, its skills folders
 watched whole (where the machine can) before a look, with each folder's `.git` from the working folder up (one made or
 removed moves the git root) and the targets of the links a look followed, a look again at each report (and at a
 keeper's change only when the location's machine was reached anew or its last look failed: another machine's status
 says nothing about this one), lingering a minute after its last holder; only an absence means nothing there; each look
-is counted (`pi.prompt.location-looks`). The part is ready once each
-place's list had its first look. At every place the skills' Settings part lists under the switches the skills an agent
+is counted (`pi.prompt.location-looks`). The part is ready once the list of each place the conversations
+work at then had its first look. At every place the skills' Settings part lists under the switches the
+skills an agent
 there gets, as the AGENTS.md files' part does (in a session its main conversation's agent, "Skills for this session";
 at a project or Global a new session's, "Skills for new sessions"; the same one-line states): one row per skill,
 its name, source, description and file (one the agent gets only when mentioned says so), then "Skipped skills" with each file left
@@ -6945,9 +6953,9 @@ non-empty line, cut to 60 characters with `...`, as pi) and `argument-hint`, rea
 (`frontmatter.ts`). Project ones come first; a name clash is settled after the switches, as for skills (the
 project's kept, the user's left out naming its file; with the project switch off the user's is offered). pi's `~/.pi/agent/prompts`, settings' paths and packages are not read. The list comes from the server
 as the skills' does: `TemplatesList { workspace, machine, folder }` (`pi.prompt.templates-list`, not in `/v1`), admitted
-as the skills' is: `status` as the skills' and `templates`
-a list of each template (its place, name, description, argument hint when given, full path, source), several of one
-name too; never a template's text, which is read from its file when a send fills it in. A name `/` can't type (a
+as the skills' is: `looked` as the skills', found with `templates`, each template in the order found (name,
+description, argument hint when given, full path, source), several of one name too; never a template's text, which is
+read from its file when a send fills it in. A name `/` can't type (a
 space in it, or none: `review all.md`) is never offered, nor one named `compact` (the composer's own `/compact`, which
 wins as pi's built-ins do), and Settings lists either under "Skipped templates" saying why.
 Behind it one server-local `TemplatesAt { machine, kind, folder }` per location, following it as `SkillsAt` does, the
