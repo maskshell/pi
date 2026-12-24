@@ -23,10 +23,10 @@ import { ServerLease } from "../server-lease.ts";
 import { TEST_PLACES } from "../test-places.ts";
 import type { TestServer } from "../test-server.ts";
 import { type TestThings, thingsStore } from "../things-store.ts";
-import type { BundledFile } from "./bundle.ts";
+import { type BundledFile, NO_ICON } from "./bundle.ts";
 import { inCase } from "./case-server.ts";
 import { input, type MouseButton, type MouseEventType, type Point } from "./input.ts";
-import type { CasePlace, ListedTest, RunReport, stuck } from "./page-tests.ts";
+import type { CaseFailure, CasePlace, ListedTest, RunReport, stuck } from "./page-tests.ts";
 import { type Setup, setupOf } from "./server-setup.ts";
 
 /** Where the page's document is, on the test server's origin. */
@@ -219,6 +219,11 @@ export class Stage {
 			running.running = false;
 			running.lease.end();
 		}
+	}
+
+	/** The failure of a case that passed so far, for what its code began since its report; the page sent none of it. */
+	leftBehind(): Promise<CaseFailure | null> {
+		return this.#browser.evaluate<CaseFailure | null>("__piTests.leftBehind()");
 	}
 
 	/** What the running case waits for, what its page reported and shows; `undefined` where the page doesn't answer. */
@@ -450,7 +455,7 @@ function printed({ type, args }: ConsoleCall): void {
 /** Serves `document` as it is at each request, and an empty one: opened anew, never brought back as it was left. */
 function documentOf(document: { readonly html: string }) {
 	const handler = async (request: { readonly path: string }) => {
-		const bytes = new TextEncoder().encode(request.path === BLANK ? "<!doctype html>" : document.html);
+		const bytes = new TextEncoder().encode(request.path === BLANK ? `<!doctype html>${NO_ICON}` : document.html);
 		return {
 			kind: "bytes" as const,
 			mime: "text/html",
