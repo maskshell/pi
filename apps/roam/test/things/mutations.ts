@@ -1230,12 +1230,12 @@ const RESHAPED: Mutation[] = [
 		fails: "an Editor's Disable here refused",
 	},
 	{
-		rule: "placeAtLeast: a quiet place leaves a kind asking a rung at the place shown",
+		rule: "a quiet place hides every kind from above, one asking a rung at the place too",
 		file: "src/things/rules.ts",
-		find: "(own.showsThings || kinds.placeAtLeast(given.kind) !== undefined) && !quiet?.has(given.kind);",
-		replace: "own.showsThings && !quiet?.has(given.kind);",
+		find: "const shownByDefault = own.showsThings && !quiet?.has(given.kind);",
+		replace: "const shownByDefault = !quiet?.has(given.kind);",
 		tests: [WORKSPACE_OBJECT],
-		fails: "the guard still shown in the quiet place",
+		fails: "the guard hidden in the quiet place",
 	},
 	{
 		rule: "placeAtLeast: a kind no plugin registers asks what it recorded",
@@ -2499,8 +2499,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "things-decisions 235: one of an override kind hidden hides its kind from above",
 		file: "src/things/rules.ts",
-		find: "(own.showsThings || kinds.placeAtLeast(given.kind) !== undefined) && !quiet?.has(given.kind);",
-		replace: "own.showsThings || kinds.placeAtLeast(given.kind) !== undefined;",
+		find: "const shownByDefault = own.showsThings && !quiet?.has(given.kind);",
+		replace: "const shownByDefault = own.showsThings;",
 		tests: ["test/things/rules.test.ts", "test/things/making-rules.test.ts"],
 	},
 	{
@@ -4218,15 +4218,15 @@ const WHERE_THEY_ARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1596: a row's toolsIn falls back to its interface's namespace",
 		file: "plugins/harness/agent-tools.ts",
-		find: "\tconst shared = agentKind(row.implements);\n\treturn namespaces.names.has(shared) ? shared : undefined;",
+		find: '\treturn row.implements === "" ? undefined : namespaces.kinds.get(agentKind(row.implements));',
 		replace: "\treturn undefined;",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1596: a row's toolsIn names only a namespace the conversation has",
 		file: "plugins/harness/agent-tools.ts",
-		find: "\tif (namespaces.names.has(own)) return own;",
-		replace: "\treturn own;",
+		find: "\tconst own = namespaces.kinds.get(agentKind(row.kind));",
+		replace: "\tconst own = agentKind(row.kind);",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
@@ -4297,6 +4297,13 @@ const WHERE_THEY_ARE: readonly Mutation[] = [
 		file: "plugins/harness/agent-tools.ts",
 		find: "const scripts = offered.has(CODEMODE_TOOL_NAME) ? new Set",
 		replace: "const scripts = true ? new Set",
+		tests: ["plugins/harness/test/agent-tools.test.ts"],
+	},
+	{
+		rule: "the where section tells no make listed beside another kind's tools (a set's)",
+		file: "plugins/harness/agent-tools.ts",
+		find: "({ name, namespace }) => namespace === undefined ||",
+		replace: "({ name, namespace }) => true || namespace === undefined ||",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
@@ -9682,7 +9689,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "placeAtLeast: a row says whether the caller reaches its kind's rung at the list's workspace",
 		file: "src/things/list-rows.ts",
-		find: "return placeShortfall(r.rules, here.who, here.workspace, kind) === undefined;",
+		find: "return needed === undefined || shortOf(needed, here.role) === undefined;",
 		replace: "return true;",
 		tests: [WORKSPACE_OBJECT],
 		fails: "an Editor: the board alone",

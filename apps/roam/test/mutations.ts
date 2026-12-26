@@ -1094,8 +1094,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: every tool behind code mode is in the agent's inventory: a tool left out fails",
 		file: "plugins/markdown-documents/worker.ts",
-		find: "tools: ({ here }) => [make(here), write(), edit(), read()],",
-		replace: "tools: ({ here }) => [make(here), write(), edit()],",
+		find: "[read(), write(), edit(), make(here)]",
+		replace: "[write(), edit(), make(here)]",
 		tests: ["test/agent-tool-names.test.ts"],
 	},
 	{
@@ -1775,8 +1775,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1059: a holder's proof answers its own nonce only",
 		file: "src/local-pipe.ts",
-		find: '.update("pi-roam-channel-v1\\0").update(nonce)',
-		replace: '.update("pi-roam-channel-v1\\0")',
+		find: '.update(nonce).digest("hex")',
+		replace: '.digest("hex")',
 		tests: ["test/local-pipe.test.ts"],
 		fails: "another nonce: a replay",
 	},

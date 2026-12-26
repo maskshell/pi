@@ -42,9 +42,12 @@ import {
 	InputAuthor,
 	Location,
 	LocationInput,
+	MANAGED,
+	ManageOff,
 	ModelChoice,
 	SentMention,
 	ToolsAllowlist,
+	toolSwitches,
 } from "@earendil-works/pi-roam/v1/harness";
 import { defineMentionType, MentionPart, type MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import { messages } from "./messages.ts";
@@ -464,9 +467,10 @@ export const DefaultsFields = {
  * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
  * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesOnlyBelow`).
  */
-export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
+const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	// Read only when a session is made below the place one lives in: none is made in a session.
 	appliesOnlyBelow: true,
@@ -489,6 +493,16 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	input: obj({ defaults: SessionDefaults }),
 	seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
 });
+
+/** Session defaults (`SessionDefaultsKindV1`), version 2: with the switch whether agents in its place can change it (`MANAGED`). */
+export const SessionDefaultsKind = SessionDefaultsKindV1.evolve(
+	(e) =>
+		e
+			.addMembers(MANAGED)
+			.changeTick("read", { gives: ["defaults", "disabled"] })
+			.changeTick("edit", { gives: ["read", "setFields", "switchTool"] }),
+	{ input: obj({ defaults: SessionDefaults, disabled: opt(ManageOff) }) },
+);
 
 /** A session defaults thing's id (see `SessionDefaultsKind`). */
 export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;
@@ -875,3 +889,15 @@ export const SessionHere = sessionsPlugin.remote(
 	},
 	{ linger: false },
 );
+
+/** The session tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const SESSION_SWITCHES = ["config", "configure", "archive", "make"] as const;
+
+/**
+ * The session tools (`pi.sessions.session-tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). What the agents may change of a session stays the session's: their role there.
+ */
+export const SessionToolsKind = sessionsPlugin.thing("session-tools", toolSwitches(SESSION_SWITCHES, "Session tools"));
+
+/** A session tools thing's id. */
+export type SessionToolsId = IdOf<typeof SessionToolsKind>;

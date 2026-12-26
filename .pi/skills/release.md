@@ -39,7 +39,7 @@ Run repository commands from the repo root (two directories above this skill), u
    PI_ALLOW_LOCKFILE_CHANGE=1 npm_config_min_release_age=0 npm run release:patch    # fixes + additions
    PI_ALLOW_LOCKFILE_CHANGE=1 npm_config_min_release_age=0 npm run release:minor    # breaking changes
    ```
-   If the test suite already passed in `npm run release:local` and only fails from machine load, `PI_RELEASE_SKIP_TESTS=1` skips `./test.sh` in the release script; checks and the packed install check still run. Use it only with the user's approval.
+   The script releases main's newest commit only, and only once CI passed for it: it waits while CI runs and stops when CI is red. It runs no tests itself. `PI_RELEASE_SKIP_CI=1` skips that wait, for a newest commit CI never ran on (one a workflow pushed); use it only with the user's approval. The tag's own CI run must pass before anything is published either way.
 
    Use `npm_config_min_release_age=0` only for the release command. The repo's normal npm age gate can otherwise block the release lockfile refresh when the current workspace package version was published recently. Review any lockfile or install lock diffs the release creates before push.
 
@@ -51,4 +51,4 @@ Run repository commands from the repo root (two directories above this skill), u
 
 5. **CI builds the Nix release**: the tag push also triggers `.github/workflows/nix.yml`, which builds the tagged flake on Linux and macOS and, once CI passed for the release commit, fast-forwards the `stable` branch to it. `nix run github:earendil-works/pi/stable` runs the latest release. If CI failed for a reason that is not the release's, re-run this run's failed jobs too once CI passed. If the Nix build fails, `stable` stays on the previous release; the tag cannot be fixed, so fix `main` and ship the fix in the next release.
 
-6. **If CI publish or announcement fails**: inspect the failed job. The publish helper is idempotent and skips package versions already present on npm; the announcement job rechecks availability before updating the R2 marker. Rerun the failed job or workflow after fixing CI or transient npm issues. Do not rerun `npm run release:patch` or `npm run release:minor` for the same version.
+6. **If CI publish or announcement fails**: inspect the failed job. The publish helper is idempotent and skips package versions already present on npm; the announcement job rechecks availability before updating the R2 marker. Rerun the failed job or workflow after fixing CI or transient npm issues. The draft GitHub release stays for that rerun; delete it by hand if the release is given up. Do not rerun `npm run release:patch` or `npm run release:minor` for the same version.
