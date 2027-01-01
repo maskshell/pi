@@ -36,7 +36,7 @@ export default defineFacet((_host, self) => {
 `PiSettings`, `MachineSettingsParts`, `PublicAddressParts`, `ShareParts`, or the helper that contributes to it: `composerPart`,
 `sidePart`, `homePart`, `profileRow`) takes each facet's entries, composed in plugin order:
 `self.contribute(Registry, [entry])`, each entry `{ slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
-(`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
+(`CodingRailRows`, `CodingRailActions`, `TabMenuActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
 keep a shape keyed by what they describe, and those keyed by a piece of the address (`ModalRoutes`,
 `PreferenceSections`) keep that key.
 
@@ -54,6 +54,8 @@ coding app's), target-api §18 (every component), §19 (registries).
 | `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
+| `useDeviceWay()`, `isPhoneWay(way)` | how Pi goes onto the device the page shows on (`iphone`, `android`, `chrome`, `edge`), `undefined` where it can't or is an app already: for a place of yours that leads to Your settings' section (`MeModalRoute`, `meRoute.format(ThisDeviceSection)`) | hook |
+| `AddToHomeScreen` (`/v1/web/sign-in`) | on an iPhone: what an icon of Pi does, and the button to the page with the steps | token |
 | `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
 | `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
 | `usePhoneNavigation({ rail, row, notice })` | an app's controls in a phone bar shared with the host | hook |
@@ -107,7 +109,9 @@ target-api §20.
 | --- | --- | --- |
 | `PaneLayout` | the pane grid every view places: splits and tab groups, chips on a phone | token |
 | `PaneTabBar` | a group's band of tabs in every grid on a desktop: spread `band` on its root and each tab's `mark` on the tab's | token |
-| `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band | token |
+| `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band, its context menu in it: a replacement draws its own, with the plugins' items (`useRegistry(TabMenuActions)`, those whose `appliesTo` takes `tab.shows`) or without | token |
+| `PaneTabMenu { tabs, shown, onShow, onClose }` | the ⋯ of a band, a phone's chips or its strip: the tabs, the shown one's actions, on a phone each tab's page with its items. A strip of your own draws it with the session's tabs (`tabs.views`) | token (use it) |
+| `TabMenuActions` | an item in a tab's own menu, `{ id, title, order, icon?, appliesTo?, run }`, given what the tab shows (`TabShows`). Recipe "I want my item in a tab's menu" | registry |
 
 ```tsx
 function MyTab({ tab, actions }: PaneTabProps) {

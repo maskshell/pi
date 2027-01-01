@@ -42,16 +42,7 @@
   thingHarness(self, ToolsKind, (things) => managedHeld(things));
   ```
 
-- Whoever can see a machine sees its open port forwards and their public links, in its Settings, also where the port forward tools are disabled: they hold only the agents' switches now. To hide forwards from somebody, take away their access to the machine. In `/v1/ports`, `PortsKind` (version 2) lost people's `open`, `setPublic`, `close` and its `manage` tick, and `ForwardsOn` (version 2) its `forwards` parameter; it has the three methods, for an owner with Use on the machine. Version 1 of either isn't served. Code that used the old ones fails to compile and, run as it is, never gets its hold:
-
-  ```tsx
-  // Before
-  const forwards = useHeld(ForwardsOn, { workspace, forwards: portsThing, machine }, ["status", "forwards"]);
-  await ports.can.manage?.open({ machine, port: 3000 }, ctx); // `ports`: PortsKind, held
-  // After
-  const forwards = useHeld(ForwardsOn, { workspace, machine }, ["status", "forwards"]);
-  if (forwards.kind === "ready") await forwards.held.plain.open({ port: 3000 }, ctx);
-  ```
+- Whoever can see a machine sees its open port forwards and their public links, in its Settings, also where the port forward tools are disabled: they hold only the agents' switches now. To hide forwards from somebody, take away their access to the machine.
 
 - `AgentConversation` (`/v1/sessions`) gives system messages without their text, in `view` and `entries`, to every reader: `content` is empty, `sections` is gone, and `emptied.chars` says how long the text was. A plugin that read the prompt there gets an empty text. Read it on the session's worker, where entries are whole, and don't pass it on to people who only have Read:
 
@@ -63,20 +54,6 @@
   const conversation = await open!.durable.root(ctx);
   const { items } = await conversation.entries({ order: "ascending" }, 100, undefined, ctx);
   const prompts = items.filter(SystemEntry.is);
-  ```
-
-- `ControlPlugins` (`/v1/control`) is at version 2 (version 1 is still served, but a plugin gets the running Pi's contract when it is built): `update` may ask before it does more than update its source, and `PluginDetails` has `lacking` (a `PluginNeed` each: missing, off or too old, and where it comes from) instead of `needs`, which now reads `undefined`. `PreviewPlugin`'s requirements can also be `added` or `updated`:
-
-  ```ts
-  // Before
-  const { needs } = await plugins.details(key, ctx);
-  const { sources } = await plugins.update({ source }, ctx);
-  // After
-  const needs = (await plugins.details(key, ctx)).lacking.map(({ plugin }) => plugin);
-  const answer = await plugins.update({ source }, ctx);
-  if (answer.kind === "updated") show(answer.changed.sources, answer.notes);
-  // It would install, update or remove other plugins too: show `answer.why` and `answer.preview`, then
-  else await plugins.install({ ticket: answer.preview.ticket, turnOn: [] }, ctx);
   ```
 
 - The agents' `pi__control__plugins__update` answers `{ kind: "updated", changed, notes }`, and `pi__control__plugins__remove` refuses to remove a source while other plugins need its plugins. Scripts and skills that call them change:
@@ -100,7 +77,7 @@
   export const DiceToolsKind = dicePlugin.thing("tools", toolSwitches(SWITCHES, "Dice tools"));
   ```
 
-- `SignIns` (`/v1/server/sign-in`, version 2 now; a plugin with its own copy of version 1 is served as before) has two more methods, `providerOf` and `named`. Only code that serves `SignIns` itself is hit (another sign-in plugin, a test's stand-in), not code that calls it: built with its own copy of version 1, every call the base makes to `SignIns` fails; rebuilt, it no longer compiles without them. Likewise `ServerRuntime` has `nameLinks`, `ApplyResult` has `manifests` and `PluginListRow` has `lacking`, for a test that makes those values by hand:
+- `SignIns` (`/v1/server/sign-in`, version 2 now; plugins written for 1.12 and older ask for version 1 and are served as before) has two more methods, `providerOf` and `named`. Only code that serves `SignIns` itself is hit (another sign-in plugin, a test's stand-in), not code that calls it: every call the base makes to version 1 fails; developed with this version, it no longer compiles without them. Likewise `ServerRuntime` has `nameLinks`, `ApplyResult` has `manifests` and `PluginListRow` has `lacking`, for a test that makes those values by hand:
 
   ```ts
   // Before
@@ -124,8 +101,44 @@
   messages: { /* … */ } satisfies Partial<MessagesOf<typeof messages>>,
   ```
 
+- In Pi's app on the home screen of an Android phone, a plugin's own full page (an HTML route, `/x/<plugin>/…`) is at `/pwa/x/<plugin>/…`. Its routes still see `/x/<plugin>/…`, its links, forms and redirects work as they are, and nothing changes in a browser, on an iPhone or on a desktop. A page whose script reads its path from `location.pathname`, or whose route sets a cookie without `Path=/`, stops working there; so does code in Pi's own page that compares `location.pathname` itself (giving it to `navigate` works). In Chrome on Android a route sees `Sec-Fetch-Dest: empty` and no `Sec-Fetch-User` for a page another page opens. In Pi's page ask the new `useRoute()` or `currentAddress()` (`/v1/web`); in a page of your own take the prefix off, which works on 1.12.0 too, and give a cookie `Path=/`:
+
+  ```ts
+  // Before
+  const marked = location.pathname; // in Pi's page
+  const room = location.pathname.slice("/x/acme.polls/".length); // in a page of your own
+  headers["Set-Cookie"] = `poll=${id}; HttpOnly`; // or with Path=/x/acme.polls
+  // After
+  const marked = currentAddress(); // with the query
+  const room = location.pathname.replace(/^\/pwa(?=\/)/, "").slice("/x/acme.polls/".length);
+  headers["Set-Cookie"] = `poll=${id}; Path=/; HttpOnly`;
+  ```
+
+- Notifications from a plugin's own push worker (one registered under `/x/<plugin>/`) come from Chrome instead of Pi's app once Pi is installed on an Android phone, and not at all where Android doesn't allow Chrome to notify. A press that opens one of Pi's addresses with `clients.openWindow` shows a Chrome tab, no longer the app. Asked for in a tab of Chrome while the app is installed, the permission is denied without a question. Nothing changes on other systems. Until the plugin is updated, allow Chrome's notifications in Android's settings. In the app, register the worker under the app's prefix, look it up there, make its push subscription anew, and drop the old one, on your server too: a phone with both gets each notification twice:
+
+  ```ts
+  // Before
+  await navigator.serviceWorker.register("/x/acme.polls/worker.js"); // in Pi's page
+  await clients.openWindow(`/at/w/${session}`); // in the worker
+  // After: with "/pwa" in Pi's app on Android
+  const own = "/x/acme.polls/";
+  const scope = location.pathname.startsWith("/pwa/") ? `/pwa${own}` : own; // for getRegistration(scope) too
+  const registration = await navigator.serviceWorker.register(`${scope}worker.js`); // subscribe with this one
+  if (scope !== own) {
+    const old = await navigator.serviceWorker.getRegistration(own);
+    // Without one of its own, this answers with Pi's worker: leave that alone.
+    if (old !== undefined && new URL(old.scope).pathname === own) {
+      await (await old.pushManager.getSubscription())?.unsubscribe();
+      await old.unregister();
+    }
+  }
+  const isOfApp = new URL(registration.scope).pathname.startsWith("/pwa/"); // in the worker
+  await clients.openWindow(`${isOfApp ? "/pwa" : ""}/at/w/${session}`);
+  ```
+
 ### Added
 
+- Added contracts as the plugin knows them: a plugin written for an earlier Pi Roam gets the contracts and schemas of that version under the names it imports, and the running Pi translates. So that it knows the version, name the exact one you develop with in `devDependencies` (`"@earendil-works/pi-roam": "1.13.0"`, as `pi-roam plugin new` writes it); `pi-roam plugin check` warns without it. Without one a Pi takes the lockfile's, else the lowest version your range admits. See [When Pi Roam is updated under your plugin](docs/writing-plugins.md#7-data-changes-after-shipping-and-a-new-pi-roam)
 - Added `requiresFrom` to `plugin.json`: where the plugins of `requires` come from (`{ "acme.votes": { "source": "npm:@acme/votes", "atLeast": "1.2.0" } }`; an npm package or a git repository, a branch if you name one, never a version, range, tag or commit). Installing a plugin installs what it requires and updates what is too old, with one yes for all of it or nothing, and an update brings what its new version requires. A name in `requires` without a source works as before. Pi Roam 1.12.0 and older warn about the field and install the plugin alone. See [I want my plugin to bring the plugins it needs](docs/recipes.md#i-want-my-plugin-to-bring-the-plugins-it-needs)
 - Added what a plugin lacks to its page, `pi-roam plugin list` and the agents' list: each required plugin that is missing, off or too old, with Install where its source is known. Removing a plugin others need asks first
 - Added `--yes` to `pi-roam plugin update`, for an update that installs, updates or removes other plugins; without it the command shows them and asks once
@@ -137,27 +150,89 @@
 - Added deleting archived places to the agents' `pi__things__workspace__remove`, without restoring them first
 - Added `RunLine`, `RunHead` and `MessageFoot` (`/v1/web/transcript`): components a plugin replaces or fills to draw a run's steps its own way, something above each run of the agent, and something under a message. See [I want the agent's steps shown in the chat, not only one line](docs/recipes.md#i-want-the-agents-steps-shown-in-the-chat-not-only-one-line)
 - Added `WorkspaceChanges` (`/v1/server`): tells a plugin's handler when workspaces are archived, restored or removed, at least once and in order, also after a restart. See [I want to clean up when a workspace goes away](docs/recipes.md#i-want-to-clean-up-when-a-workspace-goes-away)
+- Added `TabMenuActions` (`/v1/web/layout`): plugins add items to a tab's own menu, given what the tab shows. They show by a right click on the tab, under ⋯ beside the pane's "+" for the tab it shows, and on a phone on the tab's page in the sheet of tabs (the ⋯ of its row). See [I want my item in a tab's menu](docs/recipes.md#i-want-my-item-in-a-tabs-menu)
+- Added `Pane.shows` (`/v1/web/layout`) for an app that places the pane grid: what each pane shows, so its tabs get plugins' items. Left out, tabs are as before. `SessionTab` and `PaneTabModel` have `shows` too
+- Added `back` to `RowSheet` (`/v1/web`): an arrow back in the icon's place, for a sheet with pages of its own
 - Added `linksDevices: false` to `SignInProvider`: that provider's sign-ins can't sign in another device. Left out, they can, as before
 - Added the pieces the built-in tool sets and settings use: `switchedTools` also takes a function making the tools from the session's objects; `switchesTools` takes `namespace` (the set's own tools listed beside those it switches) and `makes`; `MANAGED`, `ManageOff`, `manageValue`, `serveManage`, `managedHeld`, `ManageSetting` and `ManageDraft` give a settings kind the "Agents in here can change this" switch. See [I want to give agents tools](docs/recipes.md#i-want-to-give-agents-tools)
+- Added `{ required: true }` to `useHeld`, `useHeldEach` and `useThing` (`/v1/web`), for what your plugin's `requires` names: once the other plugin is missing, off or at a version that doesn't serve yours, the hold answers `failed` with words for the person, such as "This needs Voice, which is turned off. Turn it on to use this." Without it the hold stays `loading`, as before. See [Another plugin that doesn't answer](docs/page.md#another-plugin-that-doesnt-answer)
+
+  ```tsx
+  const voice = useHeld(Voice, {}, ["last"], { required: true });
+  if (voice.kind === "failed") return <ErrorLine text={voice.error} />;
+  ```
+
+- Added `useRegistryHold(Registry)` (`/v1/web`): another plugin's registry read as a hold (`loading`, `failed` with the same words, `ready` with its `value`), for a place that shows nothing without it. `useRegistry` answers `undefined` as before
+- Added "Add to home screen" on phones and "Open Pi as an app" on computers, in Your settings and under You in Global's Settings: a button for the browser's own prompt, else where its menu has it; an iPhone gets the steps
+- Added a page that puts Pi on an iPhone's or iPad's home screen as an icon that signs itself in the first time it is opened, as a sign-in of its own in your list. An icon that is signed out leads back to that page in Safari, in place of asking for a sign-in link
+- Added `HOME_SCREEN_PATH` and `HOME_SCREEN_START` (`/v1`), that page's address and the name of an icon's start, and `AddToHomeScreen` (`/v1/web/sign-in`), what leads there on Pi's page
+- Added `useDeviceWay` and `isPhoneWay` (`/v1/web/chrome`): whether and how Pi goes onto the device the page shows on; `ThisDeviceSection`, that section of the person's own settings (`meRoute`); and `AddToHomeScreenIcon` (`/v1/web`; `add_to_home_screen` in `plugin.json`)
+- Added `Translations` on the server: a plugin that makes a page there can draw it in the reader's language, with the catalogs contributed from `server.ts`
 - Added `PluginNeed` (`/v1`), `versionAtLeast` and `ServerRuntime.nameLinks(names)` (`/v1/server`)
 - Added Grok 5 Beta to xAI's models, for teams with enterprise beta access
 - Added npm to the command-line install: plugins from npm, and the dependencies of plugins from git, install on a computer without Node or npm, and an `npm` on `PATH` is no longer used. Run the installer again to get it
 - Added npm to the Mac app, as to the command-line install: it installs plugins from npm, and the dependencies of plugins from git, without an npm on the Mac ([#13504](https://github.com/earendil-works/pi/issues/13504))
+- Added `useRoute()` and `currentAddress()` to `/v1/web`: where Pi's page is, for a component and for code outside React. Use them instead of `location.pathname`, `location.href` and `document.URL`, which tell how the browser spells the address. `useRoute` stays in `/v1/web/kit` too. See [The address and links](docs/page.md#the-address-and-links)
+- Added a warning to `pi-roam plugin check` for page code that reads `location.pathname`, `location.href` or `document.URL`
+- Added room for a plugin's own installed app beside Pi's on an Android phone: a page with a manifest under `/x/<plugin>/` gets its own icon, name and window. Chrome refused it while Pi's app was installed. See [I want my plugin to be an app on a phone, beside Pi](docs/recipes.md#i-want-my-plugin-to-be-an-app-on-a-phone-beside-pi)
+- Added this changelog to the docs the agents read, as `pi:changelog`, a section per version: ask an agent to update a plugin to a newer Pi Roam and it finds there what broke and what to change
 
 ### Changed
+
+- These names mean something newer for plugins developed with this Pi Roam. Plugins written for 1.12 and older keep what they had, and the older one stays there under the second name, for a plugin that raises its dev dependency and still needs it, in its own stored data for example ([When other plugins use yours](docs/plugins.md#when-other-plugins-use-yours)):
+
+  | Import | Name | The older one |
+  | --- | --- | --- |
+  | `/v1` | `PluginManifest`, `PluginRow` | `PluginManifestV1`, `PluginRowV1` |
+  | `/v1/control` | `ControlPlugins`, `InstallAnswer`, `PluginDetails`, `PreviewPlugin`, `SourcePreview`, `SOURCE_METHODS` | `ControlPluginsV1`, `InstallAnswerV1`, `PluginDetailsV1`, `PreviewPluginV1`, `SourcePreviewV1`, `SOURCE_METHODS_V1` |
+  | `/v1/ports` | `ForwardsOn` | `ForwardsOnV1` |
+  | `/v1/prompt` | `AgentsFilesKind`, `SkillsKind`, `TemplatesKind` | `AgentsFilesKindV1`, `SkillsKindV1`, `TemplatesKindV1` |
+  | `/v1/public-address` | `PublicAddressKind` | `PublicAddressKindV1` |
+  | `/v1/server/sign-in` | `SignIns` | `SignInsV1` |
+  | `/v1/sessions` | `SessionDefaultsKind` | `SessionDefaultsKindV1` |
+
+- `ControlPlugins` (`/v1/control`) is at version 2 for plugins developed with this Pi Roam; those written for 1.12 and older keep version 1. `update` may ask before it does more than update its source, and `PluginDetails` has `lacking` (a `PluginNeed` each: missing, off or too old, and where it comes from) instead of `needs`. `PreviewPlugin`'s requirements can also be `added` or `updated`. Once you raise your dev dependency:
+
+  ```ts
+  // Before
+  const { needs } = await plugins.details(key, ctx);
+  const { sources } = await plugins.update({ source }, ctx);
+  // After
+  const needs = (await plugins.details(key, ctx)).lacking.map(({ plugin }) => plugin);
+  const answer = await plugins.update({ source }, ctx);
+  if (answer.kind === "updated") show(answer.changed.sources, answer.notes);
+  // It would install, update or remove other plugins too: show `answer.why` and `answer.preview`, then
+  else await plugins.install({ ticket: answer.preview.ticket, turnOn: [] }, ctx);
+  ```
+
+- `ForwardsOn` (`/v1/ports`) takes `{ workspace, machine }` without the port forwards thing, and opens, makes public and closes forwards too, for an owner with Use on the machine, for plugins developed with this Pi Roam; those written for 1.12 and older keep theirs. Once you raise your dev dependency:
+
+  ```tsx
+  // Before
+  const forwards = useHeld(ForwardsOn, { workspace, forwards: portsThing, machine }, ["status", "forwards"]);
+  // After
+  const forwards = useHeld(ForwardsOn, { workspace, machine }, ["status", "forwards"]);
+  if (forwards.kind === "ready") await forwards.held.plain.open({ port: 3000 }, ctx);
+  ```
 
 - A widget fills its pane; the bar with its version and errors is gone. Every version is still stored, and an address naming one shows it
 - Tool sets are named as such: Documentation tools (was Docs), Subagent tools (Subagents), Agent to agent tools (Agent to agent), Places and things tools (Places and things), Port forward tools (Port forwards). A Pi that exists keeps the names its things have
 - The switch "Agents pick their own tools" reads "Agents in here can change this"
 - An install also says what came along and what the person should know of it: the agents' `pi__control__plugins__install` answers `with` and `notes`
 - Session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` files and the public address are at version 2: their kinds have `disabled` and `switchTool` as well. Code that uses version 1's members works unchanged
+- Global's Settings list Sign in another device and Sign-ins under You, beside Profile and Preferences
+- Chrome on Android shows no bar of its own that offers to install Pi: the button in the settings opens the same prompt
+- A link from Sign in another device, opened on an iPhone, leads to the page that puts Pi on its home screen once it signed the phone in; Continue to Pi is there too. Elsewhere it opens Pi as before
 - A side entry with `tabs: "each"` opens another tab each time it is picked from "+"
 - Where a kind has both a part and tools of its own, the part's `description` is its namespace's line in the prompt, not the one given to `thingTools`
 - While another host holds a Pi's Radius server (a copied installation, for example), its link waits up to 5 minutes between tries, and as long as Radius asks, at most an hour
 - `click` of the browser in tests waits until its target stands still, and `user.clear` until a click would reach the field
+- Changed where Pi's app on an Android home screen lives: under `/pwa/`, no longer at the whole address. A phone that has it updates it by itself, without a question, usually within a day or two while it charges on Wi-Fi. Until Pi was opened once after that, Chrome's menu can go on saying a plugin's app is already installed. Links from other apps open Pi's app in Chrome 158 and newer, a tab in older versions. If a proxy in front of your Pi blocks or protects paths, give it the same rules under `/pwa/`; Pi's sign-in and invites (`/_pi-roam/…`) have one address as before
 
 ### Fixed
 
+- Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
+- Fixed the steps for an iPhone's home screen naming no place for Share on iOS 27, where it is behind ≡ in the address bar
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again
 - Fixed bash commands that wait for a person's approval running without an answer once the rules that asked were disabled, deleted or no longer inherited, in the approvals recipe (`rc-approvals`). If your plugin started as a copy of it, take over its `worker.ts` and the `placeAtLeast` of its `contract.ts`

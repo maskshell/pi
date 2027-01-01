@@ -17,8 +17,17 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { navigate, redirect, type Sheet, useScreenId, useSheet } from "@earendil-works/pi-roam/v1/web";
-import { mayTakeFocus, type Route, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import {
+	currentAddress,
+	navigate,
+	type Route,
+	redirect,
+	type Sheet,
+	useRoute,
+	useScreenId,
+	useSheet,
+} from "@earendil-works/pi-roam/v1/web";
+import { mayTakeFocus } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { closeModalRoute, modalRoutePath, replaceAddress, replaceModalRoute } from "../src/api/v1/web/route.ts";
@@ -113,6 +122,7 @@ describe("opening a modal route", () => {
 		assert.equal(state().roamEntry, screen, "the page's key kept");
 		assert.deepEqual(page.rendered("PageReader"), [], "nothing reading the page's part rendered");
 		assert.ok(drew.route === route && drew.screen === screen, "the same route and screen");
+		assert.equal(currentAddress(), over(["sign-ins"]), "the whole address, outside React");
 	});
 
 	it("from an open sheet takes the sheet's entry, its marker left behind, so the sheet closes", async () => {
@@ -329,5 +339,15 @@ describe("a step to the arrival address the page is at", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
 		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back on the page's entry"));
 		assert.equal(drew.screen, screen, "the same screen");
+	});
+
+	it("a step to an address with the installed app's prefix goes to the page's own", async () => {
+		const { page } = await opened();
+		// Plugins' page code keeps what it read off `location` and navigates to it later: in the app's window under it.
+		navigate("/pwa/w/pi/other?app=x-test.app");
+		await waitFor(() => assert.equal(here(), "/w/pi/other?app=x-test.app"));
+		redirect(`/pwa${PAGE}`);
+		await waitFor(() => assert.equal(here(), PAGE));
+		void page;
 	});
 });

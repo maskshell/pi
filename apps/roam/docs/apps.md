@@ -418,7 +418,7 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 ### Settings screens
 
 In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
-leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
+leads on to the person's own modal route (Profile, Preferences, Pi on this device, Sign in another device, Sign-ins); pressed again while Global settings is open,
 it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view
 the target's ordinary view or, for a target with none, the app's start). A project's or a thing's Settings are its rail
 row's ⋯ Settings, and ⌘K's Open settings for the place or thing shown; the title bar has no gear. The face names its
@@ -670,6 +670,9 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   Pin or Unpin at 2 to Settings at 90. Slots 70-89 fall between Share and Settings. Archive and Delete… always
   end the menu, apart from the other items because neither can be undone.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
+- **An item in the menu of an open tab** is the pane grid's, not the rail's: `TabMenuActions` (`/v1/web/layout`), its entry
+  the same shape, given what the tab shows. The session area says it for each of its tabs (`Pane.shows`,
+  `SessionTab.shows`): Chat its session, a side view its part, a thing where it is seen from, with its kind.
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`), and its own foot `RailFootView` ("Built so the look can change").
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions

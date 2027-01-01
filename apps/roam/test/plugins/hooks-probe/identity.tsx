@@ -67,6 +67,7 @@ import {
 	usePreHold,
 	usePublicHref,
 	useRegistry,
+	useRegistryHold,
 	useRequest,
 	useRolePlaces,
 	useScreenId,
@@ -78,7 +79,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useSharedPhoneBar, useTitleRow } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useDeviceWay, useSharedPhoneBar, useTitleRow } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useDrawerSwipe, useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { useCommandMenuInput, useCommandMenuQuery, useOpenCommandMenu } from "@earendil-works/pi-roam/v1/web/commands";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
@@ -330,6 +331,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMove: ({ moved }) => useMove(moved),
 	useMoveRead: ({ moved, w }) => useMoveRead(moved, w),
 	useNames: () => useNames(),
+	useDeviceWay: () => useDeviceWay(),
 	useNarrowViewport: () => useNarrowViewport(),
 	useSharedPhoneBar: () => useSharedPhoneBar(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
@@ -376,6 +378,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	// `undefined` until `PublicBase` answered, then the function while the origin stays.
 	usePublicHref: () => usePublicHref(),
 	useRegistry: () => useRegistry(PageConnection),
+	useRegistryHold: () => useRegistryHold(PageConnection),
 	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),
 	useRequest: ({ request }) => {
 		const state = useRequest(request);

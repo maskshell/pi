@@ -2,21 +2,21 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is eleven small plugins in [`recipes/`](recipes/): `rc-counter`
+[`target-api.md`](target-api.md) is the design. The code is thirteen small plugins in [`recipes/`](recipes/): `rc-counter`
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
 Read on a machine reach), `rc-runs` (a plugin's parts of the chat), `rc-ops` (server code and people driving a real
 server), `rc-dice` (tools for the agents, a switch per tool), `rc-approvals` (a gate a person answers: bash rules
-and approvals), `rc-scratch` (a folder per session, removed when the session is archived or removed) and `rc-voice`
-(a contract other plugins use, over three versions). Every block below is an excerpt from those checked files,
+and approvals), `rc-scratch` (a folder per session, removed when the session is archived or removed), `rc-voice`
+(a contract other plugins use, over three versions) and `rc-clock` (a page of its own a phone installs as an app). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/roam && npm run check` type-checks them and `npm run test:recipes` runs their tests
-(`rc-pad` has none of its own: its tests are the base's, named in its section).
+(what tests `rc-pad`'s text is the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/roam/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.runs`,
-`acme.ops`, `acme.dice`, `acme.approvals`, `acme.scratch`, `acme.voice`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`, `scratchPlugin`, `voicePlugin`; [target-api.md](target-api.md)
+`acme.ops`, `acme.dice`, `acme.approvals`, `acme.scratch`, `acme.voice`, `acme.clock`), made by
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`, `scratchPlugin`, `voicePlugin`, `clockPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -1119,17 +1119,42 @@ from, so whoever installs yours gets it too, with one yes:
 ```
 
 - **Require it, or only use its contract?** Require a plugin whose running code yours can't work without: an object it
-  calls, a component it draws inside. A contract you import (`@acme/voice/contract`) is a dependency in `package.json`,
-  copied into your plugin: for its types, a contribution to its registry, or a feature yours can do without, that is all
-  you need, and nothing is installed for it. Where it isn't there, `useComponent(MapView)` answers `undefined` and a
-  registry of its takes nothing from you. One you require you usually import too: then name it in both. The two files
-  spell a git repository differently:
+  calls, a component it draws inside, a registry it waits on. A contract you import (`@acme/voice/contract`) is a
+  dependency in `package.json`, copied into your plugin: for its types, a contribution to its registry, or a feature
+  yours can do without, that is all you need, and nothing is installed for it. One you require you usually import too:
+  then name it in both. The two files spell a git repository differently:
 
 | `plugin.json`, `requiresFrom` (what is installed) | `package.json`, `dependencies` (the contract you import) |
 | --- | --- |
 | `"source": "git:github.com/acme/desktop", "atLeast": "1.2.0"`, the newest | `"@acme/desktop": "github:acme/desktop#v1.2.0"`, the version you built against |
 | `"source": "npm:@acme/voice", "atLeast": "1.2.0"` | `"@acme/voice": "1.2.0"` |
 
+- **On the page, hold what you require with `required: true`.** It can still be missing, off or too old: somebody
+  turned it off or removed it. The place then says so, and what helps, instead of loading for good:
+
+  ```tsx
+  import { Voice } from "@acme/voice/contract";
+  import { ErrorLine, NotAvailable, useHeld } from "@earendil-works/pi-roam/v1/web";
+
+  function LastSaid() {
+  	const voice = useHeld(Voice, {}, ["last"], { required: true });
+  	switch (voice.kind) {
+  		case "loading":
+  			return null;
+  		case "unavailable":
+  			return <NotAvailable />; // not for this person
+  		case "failed":
+  			return <ErrorLine text={voice.error} />; // "This needs Voice, which is turned off. …"
+  		case "ready":
+  			return <p>{voice.held.data.last.text}</p>;
+  	}
+  }
+  ```
+
+  A registry you wait on: `useRegistryHold(Sounds)`, which says it by itself. Of a plugin you don't require, leave the
+  option out: the hold stays `loading`, `useRegistry` and `useComponent(MapView)` answer `undefined`, and your place goes
+  without. The words and when they come: [`page.md`](page.md), "Another plugin that doesn't answer". Server code that
+  asks for a plugin that isn't there waits, and fails after a minute.
 - **`source`** is its npm package or git repository, or a branch of it (`git:github.com/acme/desktop@next`), without a
   version: the newest is installed, for every plugin that uses it.
 - **`atLeast`** is at least the release whose contract you import: built against 1.6.0's contract, your plugin asks for
@@ -1154,7 +1179,6 @@ from, so whoever installs yours gets it too, with one yes:
   nothing. To see it again, `pi-roam plugin remove` them first (their data stays).
 - *An update that brings something*: install yours from a branch too, push a version that requires more, then `pi-roam
   plugin update <source> --pi try`. An Apply of a folder brings nothing along.
-
 - *In your tests*: `testServer({ plugins: [ROOT, "node_modules/@acme/voice"] })`, and in a component test the line
   `// roam-test: plugins node_modules/@acme/voice` after its head comment. A plugin you require is a dependency in
   `package.json` there too (a dev dependency where you don't import it): [`testing.md`](testing.md), "A plugin that
@@ -1236,6 +1260,7 @@ other objects); with an `admission`, what `admit` answered comes before `self`:
 ```ts
 // rc-voice/server.ts
 export default defineFacet((host) => {
+	serveSounds(host); // its registry, over two versions: rc-voice/sounds.ts
 	host.serve(
 		VoiceV3,
 		// Its params, who holds it, and `self`, what it is made of.
@@ -1281,13 +1306,13 @@ export default defineFacet((host) => {
   hold"; by what someone may do at a place, recipes "I want my plugin to work on a machine for a person" and "I want to
   check a caller's ticks from server code".
 - **Calling it:** in server code `const voice = await ctx.get(Voice, {})`, then `voice.speakAll({ lines }, ctx)`; on a
-  page `useHeld(Voice, {}, [])`. Where your plugin isn't there both wait, so the caller requires it (the recipe above).
+  page `useHeld(Voice, {}, [], { required: true })` where the caller requires your plugin (the recipe above).
 - **Another kind of contract:** a `local` changes the same way (`evolve`, `accepts` in `host.serve`). A thing's kind does
   with `Kind.evolve` and `accepts` in `thingServer`: "I want to change a kind after it shipped". An interface with
   `evolveInterface`: [`target-api.md`](target-api.md#7-interfaces-one-contract-many-kinds) §7, "Versioning". A
   registry is declared anew with the next `version`, and its `host.serve` maps both ways, `accepts: { 1: { contribution:
-  (old) => …, value: (current) => … } }`: [Chord's
-  registries](https://github.com/earendil-works/pi/blob/main/packages/chord/src/registries/README.md).
+  (old) => …, value: (current) => … } }` (`rc-voice/sounds.ts`). Registries, components, schemas and helper code:
+  [`plugins.md`](plugins.md) §6, "When other plugins use yours".
 - **A contract only your own plugin uses** (a store's, `own*.ts`) needs none of this: its two sides are always the same
   release, so write it anew with a higher `version`.
 
@@ -1327,7 +1352,8 @@ it("goes on serving a caller of version 1 while it is updated under it", async (
 
 Test: `rc-voice/test/versions.test.ts` (also each version's caller against the newest server).
 
-See: [`plugins.md`](plugins.md) §6, "Your contracts have users" (what happens to one you stop serving).
+See: [`plugins.md`](plugins.md) §6, "Your contracts have users" (what happens to one you stop serving) and "When other
+plugins use yours" (everything a contract file exports besides contracts).
 
 ---
 
@@ -1408,7 +1434,8 @@ opens with it (Opens with, holding below) or the address names it (`?app=`: Swit
 reaches a workspace whose own Opens with names another registered app);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets the path rows from
 Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where it
-can't show a place (`AppCannotShow`). It isn't on Home by itself: give it [a tile](#i-want-my-app-on-home-a-tile). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
+can't show a place (`AppCannotShow`). It isn't on Home by itself: give it [a tile](#i-want-my-app-on-home-a-tile). An icon of its own on a
+phone's home screen takes a page of its own, not an app: [an app on a phone](#i-want-my-plugin-to-be-an-app-on-a-phone-beside-pi). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
 a workspace whose own Opens with names another app. The hub app's piece is `~settings` or nothing ([a settings screen
 per level](#i-want-a-settings-screen-per-level-in-my-app)).
 
@@ -1799,8 +1826,144 @@ export const OPEN_BOARD: RailAction = {
 - `run` gets the row, a context and `links`, the rail's `useLinks().open` (`run` is no component: no hook of its own);
   a refusal it throws shows above the menu's items, the menu staying open.
 - The menu's ticks are read when it opens: an item of yours checks its own (a call refused says so).
+- An item on what is open in a tab, not on a rail row: [a tab's menu](#i-want-my-item-in-a-tabs-menu).
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
+
+### I want my item in a tab's menu
+
+Every tab has a menu of its own: on a desktop by a right click on the tab, and under ⋯ beside the pane's "+" for the
+tab that pane shows, below its name; on a phone by the ⋯ of its row in the sheet of tabs.
+Contribute to `TabMenuActions` (`/v1/web/layout`) to have an item there, above Close. Its shape is a rail item's, but it
+gets the tab:
+
+```ts
+// rc-pad/tab-item.ts
+export const OPEN_ALONE: TabMenuAction = {
+	id: padPlugin.id("open-alone"),
+	title: messages.message("openAlone"),
+	order: 50,
+	icon: OpenInFullIcon,
+	appliesTo: (tab) => tab.kind === "thing" && tab.thingKind === PadKind.name,
+	run: async (tab, _ctx, links) => {
+		if (tab.kind === "thing") links.open(tab.target, { kind: "view", view: PadView });
+	},
+};
+```
+```tsx
+// rc-pad/web.tsx
+import { TabMenuActions } from "@earendil-works/pi-roam/v1/web/layout";
+import { OPEN_ALONE } from "./tab-item.ts";
+
+	self.contribute(TabMenuActions, [OPEN_ALONE]);
+```
+
+- `tab` says what the tab shows (`TabShows`), by its `kind`: a `thing` (`target`, `thingKind`), a `workspace` (`target`,
+  `workspaceKind`; a session's Chat is its session), or a plugin's side view, a `part` (no `target`; below). Its `host`
+  is the session it is open in, `{ kind: "session", session }`, or another host's workspace. For any thing or place
+  alike: `appliesTo: (tab) => tab.target !== undefined`.
+- It is the tab whose menu is open, often not the one in use. Never ask the address which one is meant.
+- More kinds of `tab` and of `host` may come. Test for the ones you take, as above; where you switch on `kind`, give a
+  `default` that does nothing, so a new kind is none of yours.
+- `order` is among plugins' items only; ties come in plugin order. `appliesTo` runs while the page draws: answer from
+  `tab` alone. One that throws is reported once and its item isn't offered. An item that doesn't apply isn't there, and
+  a tab showing a thing the reader can't see has none.
+- `run` is called in the press itself, so what a browser allows only in a press (its install prompt) works as its first
+  call. Done, the menu closes; a refusal it throws shows above the items, the menu staying open.
+
+**An item for an open file, or another side view.** `part` names the view, by its token's `part`; `piece` is what it has
+open, the segments of its address, decoded already. An open file is a tab of `FilePane` (`FilesPane` is the tree beside
+it), its piece the machine, then the path, which `segmentsPath` (`/v1`) puts together again, on Windows too: don't join
+the segments yourself, a `\` or `%` in a name is still written `%5C` or `%25` in them.
+
+```ts
+import { segmentsPath } from "@earendil-works/pi-roam/v1";
+import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
+
+  appliesTo: (tab) => tab.kind === "part" && tab.part === FilePane.part,
+  run: async (tab, ctx) => {
+    if (tab.kind !== "part") return;
+    const [machine, ...names] = tab.piece; // ["01a2…", "home", "ann", "notes.md"]
+    const path = segmentsPath(names);      // "/home/ann/notes.md"; undefined: no full path
+    if (machine === undefined || path === undefined) return;
+    // … tab.host is the session it is open in
+  },
+```
+
+**An item that calls your own thing.** `run` is no component: it has no hook and gets no host. A page hold, which is
+there on every page, keeps the page's host for it; `run` then gets the thing, calls it with the `ctx` it is given, and
+lets it go. What it throws people read in the menu: give it a message of your catalog, or they read the error's English.
+(Page code calls only through `useAction`, [page.md](page.md) says; an item's `run` is the exception, as a rail item's:
+the menu runs it through its own, which is where `ctx` comes from.)
+
+```ts
+// rc-tally/tab-item.ts
+let page: Host | undefined;
+
+/** The page hold keeping it; draws nothing. */
+export function TallyPageHost() {
+	const host = useHost();
+	useLayoutEffect(() => {
+		page = host;
+		return () => {
+			page = undefined;
+		};
+	}, [host]);
+	return null;
+}
+
+export const COUNT_ONE: TabMenuAction = {
+	id: tallyPlugin.id("count-one"),
+	title: messages.message("countOne"),
+	order: 50,
+	appliesTo: (tab) => tab.kind === "thing" && tab.thingKind === TallyKind.name,
+	run: async (tab, ctx) => {
+		if (tab.kind !== "thing" || page === undefined) return;
+		const { workspace, thing } = tab.target;
+		const tally = await page.get(TallyKind.contract, { workspace, thing }, ctx);
+		try {
+			const write = withTicks(tally, "write");
+			if (write === undefined)
+				throw forbidden(`tally: no Count on ${thing}`, { message: messages.message("readOnly") });
+			await write.add({ by: 1 }, ctx);
+		} finally {
+			tally.release();
+		}
+	},
+};
+```
+```tsx
+// rc-tally/web.tsx
+	self.contribute(TabMenuActions, [COUNT_ONE]);
+	pageHold(self, TallyPageHost);
+```
+
+**A sheet of your own** opens once the menu has closed, so that two never lie on each other: let `run` end and open it
+right after. It lives in a page hold too:
+
+```tsx
+  run: async (tab) => {
+    setTimeout(() => window.dispatchEvent(new CustomEvent("acme.install.open", { detail: tab.target })));
+  },
+```
+
+**On an older Pi Roam too.** 1.12.0 and before have no `TabMenuActions`. Your plugin is built by the Pi it runs on, where
+importing a name that isn't there fails the whole page part. Import the module instead and look: a missing name is
+`undefined` then, nothing is contributed and nothing reported. Types may be imported as always. Everything else this
+recipe uses is in 1.12.0 (`FilePane`, `segmentsPath`, `pageHold`, `useHost`, `withTicks`, `forbidden`).
+
+```tsx
+import * as layout from "@earendil-works/pi-roam/v1/web/layout";
+
+if (layout.TabMenuActions !== undefined) self.contribute(layout.TabMenuActions, [OPEN_ALONE]);
+```
+
+**You place `PaneLayout` in an app of your own?** Say what each pane shows (`Pane.shows`), and its tabs get every
+plugin's items; without it they have none.
+
+Test: `docs/recipes/rc-pad/test/tab-item.test.tsx`, `docs/recipes/rc-tally/test/tab-item.test.tsx`; the menus, `apps/roam/plugins/layout/test/tab-menu.test.tsx`; a
+plugin's sheet after one, `apps/roam/test/plugins/tab-menu/web.tsx`. See: target
+[§21](target-api.md#the-pane-grid) ("The pane grid").
 
 ### I want my own group in the coding rail
 
@@ -3978,7 +4141,9 @@ See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
 `thingPage` registers the kind's title, icon, views and Settings part, and whether the kind is configuration; each view
 names what it reads (`read`) and gets the thing as the person reads it (`held`: those members' values in `held.data`,
 what each granted tick lets them do in `held.can`) and its piece of the address (`route`). A view declares its piece's shape (`RouteShape`) and changes it
-with `route.go` (a history step) or `route.replace`; it never writes the address.
+with `route.go` (a history step) or `route.replace`; it never writes the address. Nor does it read it off `location`:
+what shows beside or outside a view asks `useRoute()`, code outside React `currentAddress()` (`/v1/web`; `pi:page`, "The
+address and links").
 
 ```tsx
 // rc-tally/web.tsx
@@ -4237,6 +4402,212 @@ export function TeamsHome({ path }: AppProps) {
 - The global apps to read are the coding app (`plugins/coding/web.tsx`) and the home app (`plugins/home`).
 
 See: target [§21 "Home"](target-api.md#home).
+
+### I want my plugin to be an app on a phone, beside Pi
+
+An icon of its own on the home screen, a window and an entry of its own in recent apps: an [installed app](names.md#the-words)
+of a page your plugin serves itself, with a web app manifest. The page is plain HTML you answer, not a view of Pi's page.
+
+```ts
+// rc-clock/plugin.ts
+import { plugin } from "@earendil-works/pi-roam/v1";
+
+/** The maker of the plugin's names. */
+export const clockPlugin = plugin("acme.clock");
+
+/** Where the clock's page is, and all that belongs to it: the app's scope, so it ends in a slash. */
+export const CLOCK_PATH = clockPlugin.route("app/");
+```
+
+```ts
+// rc-clock/server.ts
+import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { Http } from "@earendil-works/pi-roam/v1/server";
+import { clockPage } from "./clock-page.ts";
+import { ICON } from "./icon.ts";
+import { CLOCK_PATH, clockPlugin } from "./plugin.ts";
+
+/** The app as a browser installs it: its identity, its start and its scope are all the plugin's own path. */
+const MANIFEST = JSON.stringify({
+	id: CLOCK_PATH,
+	start_url: CLOCK_PATH,
+	scope: CLOCK_PATH,
+	name: "Clock",
+	display: "standalone",
+	background_color: "#1b1b1b",
+	theme_color: "#1b1b1b",
+	icons: ["any", "maskable"].map((purpose) => ({
+		src: `${CLOCK_PATH}icon.png`,
+		sizes: "512x512",
+		type: "image/png",
+		purpose,
+	})),
+});
+
+export default defineFacet((host) => {
+	contribute(host, clockPlugin.id("page"), (self) => {
+		self.contribute(Http, {
+			routes: {
+				[`GET ${CLOCK_PATH}`]: {
+					public: true,
+					page: true,
+					handler: async ({ nonce }) => ({ kind: "html", body: clockPage(nonce) }),
+				},
+				[`GET ${CLOCK_PATH}manifest.webmanifest`]: {
+					public: true,
+					handler: async () => ({
+						kind: "html",
+						body: MANIFEST,
+						headers: { "Content-Type": "application/manifest+json" },
+					}),
+				},
+				[`GET ${CLOCK_PATH}icon.png`]: {
+					public: true,
+					handler: async () => ({
+						kind: "bytes",
+						mime: "image/png",
+						inline: true,
+						size: ICON.length,
+						read: async (offset, length) => ICON.subarray(offset, offset + length),
+					}),
+				},
+			},
+		});
+	});
+});
+```
+
+The page names the manifest in its head. It shows its own Install button once the browser offers one, and says what to do
+where none comes:
+
+```ts
+// rc-clock/clock-page.ts
+/** The page, its script allowed by the response's `nonce`. */
+export function clockPage(nonce: string): string {
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clock</title>
+<link rel="manifest" href="${CLOCK_PATH}manifest.webmanifest">
+<link rel="apple-touch-icon" href="${CLOCK_PATH}icon.png">
+<link rel="stylesheet" href="/tokens.css">
+</head>
+<body>
+<h1 id="time"></h1>
+<p id="how"></p>
+<button id="install" hidden></button>
+<script nonce="${nonce}">
+const own = ${JSON.stringify(CLOCK_PATH)};
+const isApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const texts = {
+	en: { install: "Install", app: "To install the clock: ⋮ at the top, Open in Chrome browser.", ios: "To install the clock: Share, Add to Home Screen." },
+	de: { install: "Installieren", app: "Uhr installieren: oben auf ⋮, In Chrome öffnen.", ios: "Uhr installieren: Teilen, Zum Home-Bildschirm." },
+};
+const t = texts[navigator.language.startsWith("de") ? "de" : "en"];
+const by = (id) => document.getElementById(id);
+const tick = () => { by("time").textContent = new Date().toLocaleTimeString(); };
+tick();
+setInterval(tick, 1000);
+// Android: Chrome opened from Pi's app keeps the address that app's window had, under Pi's prefix: back to its own.
+if (!isApp && location.pathname !== own) history.replaceState(null, "", own + location.search);
+// Opened in a new window of Pi's app on Android (?install): no prompt comes there, Chrome's menu leads on.
+if (isApp && location.search === "?install") by("how").textContent = t.app;
+if (!isApp && /iPhone|iPad/.test(navigator.userAgent)) by("how").textContent = t.ios;
+addEventListener("beforeinstallprompt", (event) => {
+	event.preventDefault();
+	by("install").textContent = t.install;
+	by("install").hidden = false;
+	by("install").onclick = () => event.prompt();
+});
+addEventListener("appinstalled", () => { by("install").hidden = true; });
+</script>
+</body>
+</html>
+`;
+}
+```
+
+And a way there from Pi, in a new window:
+
+```tsx
+// rc-clock/web.tsx
+import { ButtonLink } from "@earendil-works/elanor-react";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import { messages } from "./messages.ts";
+import { CLOCK_PATH } from "./plugin.ts";
+
+export default defineFacet((_host, self) => {
+	pageHold(self, ClockLink);
+	self.contribute(Translations, messages.translations);
+});
+
+/** The link to the clock's page. */
+export function ClockLink() {
+	const { t } = useMessages(messages);
+	return (
+		<TitleBarItem>
+			<ButtonLink
+				hierarchy="tertiary"
+				href={`${CLOCK_PATH}?install`}
+				target="_blank"
+				rel="noopener"
+				data-clock-link=""
+			>
+				{t("clock")}
+			</ButtonLink>
+		</TitleBarItem>
+	);
+}
+```
+
+Everywhere:
+
+- **`id`, `start_url` and `scope` are all under `/x/<plugin>/`,** the scope ending in a slash. Several apps of one plugin
+  each get a path of their own, none inside another's. Never `/` or `/pwa/`: those are Pi's. The `id` is who the app is to
+  the device: keep it for good; the rest may change.
+- **The manifest, the icon and the page are `public`,** the page also `page: true`: browsers fetch the first two without the
+  person's sign-in. Put nothing secret in them (Google's servers make Android's app from the manifest). What the page
+  shows of this Pi it asks for with the person's sign-in, as Pi's page does. Android needs a PNG of at least 192 pixels.
+- **Installing is done in the browser,** not in Pi's own app. On an Android phone: in a tab of Chrome, your button. On an
+  iPhone: in Safari, Share, Add to Home Screen (the app has storage of its own, so the person signs in once more there).
+  On a desktop: your button in a tab of Chrome or Edge, but while Pi's own app is installed there the browser offers
+  nothing by itself, and a person installs your page from the browser's menu.
+
+On Android there is more to know, since Pi's own app there lives under `/pwa/` to leave room for yours
+([page.md](page.md) "Installable and offline"); everywhere else its scope is the whole Pi, and none of this applies:
+
+- **Installing from Pi's app.** Its window never offers it by itself, and a link there stays in it. What works is a link
+  with `target="_blank"`: your page opens outside Pi's scope, a bar at the top, and under its ⋮ are "Open in Chrome
+  browser" (your button shows there) and "Add to Home screen". `intent:` and `googlechrome:` links stay in the window.
+- **In Pi's app your page is at `/pwa/x/<plugin>/…`.** Your routes never see the prefix; your script does, in
+  `location.pathname`. Write addresses out (`/x/<plugin>/…`) or relative, as you like: links, forms, `location` and your
+  routes' redirects stay in Pi's window. A link to anything else of the server's (`/icons/…`, `/_pi-roam/…`) leaves it.
+- **The bar shows** in a new window (`target="_blank"`, `window.open`), when a person comes Back to your page from another
+  site, and once Android ended the app for a page that moved itself out with `history.pushState("/x/<plugin>/…")`: push
+  relative addresses, which stay under the prefix.
+- **In a tab under the prefix** (Chrome's "Open in Chrome browser" takes the address along) put your own address back
+  with `history.replaceState`, as above: a load would stay under it.
+- **A cookie a route sets** needs `Path=/`: without one a browser takes the page's path, prefix and all.
+- **A route asked for by a page there** sees `Sec-Fetch-Dest: empty` and no `Sec-Fetch-User` for a top-level load: don't
+  refuse those.
+- **Notifications of a worker of your own** come from Pi's app, and a press opens it, only where the worker and the address
+  are under the prefix: in Pi's app register `/pwa/x/<plugin>/worker.js` and open `/pwa/at/w/<id>`. Registered under
+  `/x/<plugin>/` they are Chrome's, unseen where Android doesn't allow Chrome to notify, and a press opens a tab. Ask for
+  the permission in Pi's app: in a tab beside the installed app it is denied unasked. `location.pathname` starting with
+  `/pwa/` tells the app's window (the one reason to read it), the worker its `registration.scope`. Look the worker up
+  under the prefix too (`getRegistration`), check the `scope` of what that answers (without yours it is Pi's own worker,
+  also for a moment after `register`: keep what `register` answers), and end the subscription and the worker a phone
+  still has under `/x/<plugin>/`, else each notification comes twice.
+- Chrome 157 and newer may say "already installed" in its menu after Pi's app moved to `/pwa/`, until Pi's app was opened
+  once more. The page's own button comes at once.
+
+Test: `rc-clock/test/server.test.ts`.
+
+See: [page.md](page.md) "Installable and offline".
 
 ### I want it right on a phone and a desktop
 

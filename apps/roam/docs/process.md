@@ -30,8 +30,9 @@ that can grow that way. The impact assessment goes into the question to the revi
 ### What plugins use
 
 Plugins are written by people we don't know, on the Pi Roam they had. An installed one is built again with the running
-Pi's contracts and never type-checked there: what no longer fits shows as `undefined`, a refused call or a part that stays
-empty, in front of a person who changed nothing. So all of this is API:
+Pi's files and never type-checked there. Contracts and schemas it gets as its own release had them, as long as they are
+listed (`moved.json`, below); code (functions, components, hooks) is always today's: what no longer fits shows as
+`undefined`, a refused call or a part that stays empty, in front of a person who changed nothing. So all of this is API:
 
 | What | Breaking, for example |
 | --- | --- |
@@ -53,14 +54,39 @@ of texts.
 - Add: an optional prop, field or argument, a new export, a new member, the old behaviour as the default.
 - A versioned contract (an object, a kind, an interface) changes by its next version, made with `evolve`, and its server
   names every older one in `accepts`, also when a member was only added: [plugins.md](plugins.md) §6, "Your contracts
-  have users", holds for the built-ins too. That serves a page or plugin still running the older one; a plugin built
-  after the update gets the newest, so a removed or changed member breaks it all the same.
+  have users", holds for the built-ins too. **Keep the older one exported under a name of its own and list it** in
+  `apps/roam/moved.json` under the newest release: a plugin written for that release or an older one gets it under the
+  name it knows, as do the schemas and groups of schemas that changed with it, which it may store.
+
+  ```ts
+  // contract.ts: ControlPlugins was version 1 in 1.12
+  export const ControlPluginsV1 = controlPlugin.remote("plugins", { version: 1, /* never edited again */ });
+  export const ControlPlugins = evolve(ControlPluginsV1, (e) => e.result("details", PluginDetails));
+  // moved.json
+  "1.12": { "./v1/control": { "ControlPlugins": "ControlPluginsV1", "PluginDetails": "PluginDetailsV1" } }
+  ```
+
+- **The changelog lists each moved name** under "Changed", with the name the older one has now: an author who raises the
+  version looks there.
+- New params can't be mapped: the new object gets a wire name of its own, the old one stays served beside it
+  (`ForwardsOn`: `pi.ports.machine-forwards-on` beside `pi.ports.forwards-on`).
+- An interface plugins implement never moves: its old version alone would hide their kinds from today's readers. What is
+  new is a member our side takes as maybe missing, or an interface of its own.
+- Nothing moves in a patch release: a plugin is known by its minor one (`1.12`).
 - Keep the old name or shape beside the new one, calling it, and say in its doc comment what to use.
 - Look before you push: the declarations of what you changed against the newest release's
   (`git diff v<x.y.z> -- apps/roam/src/api apps/roam/plugins/<plugin>/contract*.ts` and the files those export from), and
   who uses it (the built-ins, the recipes, the published plugins).
+- **A test holds part of it:** `test/released-contracts.test.ts` asks today's files, through `moved.json`, for every name of
+  every release since 1.12 (`test/released-names/`), deep: the same contract at the same version and fingerprint, the same
+  schema, and the contract served. It compares registries' entries and values and components' props with the newest
+  release's. It says what to do instead. Plugins written for a release, kept unchanged in `test/plugins-by-release/`, run
+  in `test/plugins-by-release.test.ts`: add one for what a hash can't say. It can't see the rest of the table, so look yourself for: a tick's rungs, a kind's `input` field made required,
+  a default, a hook no longer called; an exported function's or named context's type, an exported schema or type gone; a
+  member gone from a type of Chord, Durable or React (`HttpContribution`'s `hosts`), which it knows by name alone.
 
 **If it must break,** ask Mario first, with whom it hits and why no additive way does ("A question for Mario", below).
+Where the test fails for it, its line goes into the test's list `DECIDED` with the reason, beside the changelog's entry.
 
 **The changelog** is `apps/roam/CHANGELOG.md`, its format and rules the root `AGENTS.md`'s ("Changelog"). Every change people
 or plugin authors notice gets its entry under `## [Unreleased]` in the same commit; tests, refactorings and docs get none.
@@ -138,7 +164,7 @@ Reviewers read and probe; they don't rerun the suite ("Review"). Every command i
 | every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/roam && npm run check` (which type-checks `bench/**` and every component test: one beside a page test of its name is `<name>.component.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the change's minimal set of test files |
 | after landing | nothing: wait for GitHub's "CI" on your commit; its reds fixed forward or reverted |
 | before landing, a change many tests depend on (the base, the harness, the test tools, the runner) | the whole suite on GitHub from a branch: `gh workflow run pi-roam-tests.yml --ref <branch>` |
-| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts plugins/translations/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, every text translated |
+| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts test/released-contracts.test.ts plugins/translations/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, plugins built against the newest release keep working, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
 | something plugins or agents can use was added, changed or removed | its changelog entry ("What plugins use"); the docs probe ("Review") |

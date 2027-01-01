@@ -1,7 +1,7 @@
 // Every language's catalogs cover every key of the built-in plugins' catalogs and the base's, reporting all missing
 // keys together rather than stopping at the first, and name no other namespace; every language has a title and
 // description of each built-in plugin (`PluginTexts`) and names no other plugin; the sources list every catalog of the
-// built-in plugins. The catalogs' functions in each language (plurals, dates, amounts) render through `Translations`.
+// built-in plugins. The catalogs' functions in each language (plurals, dates, amounts) render through `Translations`; the server gets the sign-in texts alone.
 
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
@@ -21,11 +21,13 @@ import {
 import { messages as backup } from "@earendil-works/pi-roam/v1/backup";
 import { messages as docs } from "@earendil-works/pi-roam/v1/docs";
 import { messages as search } from "@earendil-works/pi-roam/v1/search";
+import { messages as signIn } from "@earendil-works/pi-roam/v1/sign-in";
 import { messages as thingsPage } from "@earendil-works/pi-roam/v1/things";
 import { messages as transcript } from "@earendil-works/pi-roam/v1/transcript";
 import { PluginTexts, type PluginTextsEntry } from "@earendil-works/pi-roam/v1/web";
 import { messages as chrome } from "@earendil-works/pi-roam/v1/web/chrome";
 import { languages } from "../languages.ts";
+import serverTranslations from "../server.ts";
 import { sources, untranslated } from "../sources.ts";
 import translations from "../web.ts";
 
@@ -59,6 +61,14 @@ for (const language of languages)
 		});
 	});
 
+it("says in every language where an iPhone has Share: behind •••, on iOS 27 behind ≡", () => {
+	const shared = [signIn.translations[0]!, ...languages.flatMap(({ catalogs }) => catalogs)]
+		.filter(({ namespace }) => namespace === signIn.namespace)
+		.map(({ locale, messages }) => [locale, messages.homeShare] as const);
+	assert.equal(shared.length, languages.length + 1);
+	for (const [locale, text] of shared) assert.match(String(text), /•••.*iOS 27.*≡/, locale);
+});
+
 it("lists every catalog of the built-in plugins among the sources", () => {
 	const files = globSync("*/*messages.ts", { cwd: fileURLToPath(new URL("../..", import.meta.url)) });
 	assert.deepEqual(
@@ -69,6 +79,26 @@ it("lists every catalog of the built-in plugins among the sources", () => {
 		files.sort(),
 		"include new catalog declarations in sources.ts",
 	);
+});
+
+it("contributes each language's sign-in texts on the server, and no others", async () => {
+	const host = createHost<PiRoamPrincipal>({
+		address: Server(),
+		principal: { kind: "server" },
+		onError: (error) => assert.fail(JSON.stringify(error)),
+	});
+	try {
+		const facets = [
+			{ name: "chord.translations", facet: translationsFacet<PiRoamPrincipal>() },
+			{ name: "translations", facet: serverTranslations },
+		];
+		assert.deepEqual((await host.load(facets, context)).failed, []);
+		const index = (await host.registry(Translations, context)).value;
+		assert.deepEqual([...index.catalogs.keys()], ["pi.sign-in"]);
+		assert.deepEqual(index.locales, languages.map((language) => language.locale).sort());
+	} finally {
+		await host.close(context);
+	}
 });
 
 it("contributes the catalogs' functions in each language, plurals and dates among them, through Translations", async () => {
