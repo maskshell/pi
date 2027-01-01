@@ -24,7 +24,7 @@ Read your task's row in order and in full, "Lookup" only on need. Never read who
 `packages/`. Tokens are bytes / 3.5.
 
 **Core** (every task but server code): this README to "Lookup"; `process.md`; `developing.md`; `names.md` ("The
-words" on need); `plugins.md`; `testing.md`, less the task's skips; about 39k.
+words" on need); `plugins.md`; `testing.md`, less the task's skips; about 40k.
 
 ## Tasks
 
@@ -131,9 +131,11 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### A plugin in its own repository (outside Pi Roam's checkout, shared on npm)
-- **Docs:** `writing-plugins.md` (about 4.9k), then the row above for what the plugin does; core where it sends you.
+- **Docs:** `writing-plugins.md` (about 5.2k), then the row above for what the plugin does; core where it sends you. One
+  that requires another plugin or is used by others: `plugins.md` §1 "What an install brings along" and §6.
 - **Recipes:** "I want the smallest plugin: a counter" (the starter `pi-roam plugin new` writes, renamed);
-  "I want my plugin to bring the plugins it needs".
+  "I want my plugin to bring the plugins it needs"; after its first release "I want to change a
+  contract other plugins use" and "I want to change a kind after it shipped".
 - **Source:** `docs/recipes/rc-counter/`; `config/` (the tsconfig and Biome bases); `src/api/v1/testing-register.ts`
   (the tests' hook); `examples/hello` (the scaffold's output, `npm run examples:write`).
 - **Skip:** `things.md`, `base.md`, `sessions.md`; Durable.
@@ -182,12 +184,13 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 11k | the map; how we work; one name per thing |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 12k | the map; how we work; one name per thing |
 | `developing.md` | 3.2k | a Pi from your checkout that its own agent changes: setup, apply, restart, a broken base |
 | `plugins.md` | 12k | plugins and kinds; the shared rules |
 | `data.md` | 4.9k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 14k | tests |
 | `performance.md` | 4.9k | benches, profiles, counters, the worker budget, cost rules |
+| `../CHANGELOG.md` | 4.2k | what each release changed, and what breaks for plugins; every change people or authors notice adds its entry ([process.md](process.md), "What plugins use") |
 | `install.md` | 3.5k | installing Pi Roam from a terminal (planned): the pieces on dl, the manifest, the install folder |
 | `things.md` | 8.3k | the things layer |
 | `base.md` | 9.1k | server, workers, runner, command, apply, the API, the test harness |
@@ -197,7 +200,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `apps.md` | 8.4k | apps, the frame, settings, switching apps |
 | `ui-extension-points.md` | 4.5k | every page-side token a plugin replaces, registry it adds to and hook it reads, by area, with recipes |
 | `recipes.md` | 44k | task-first checked code, by heading |
-| `writing-plugins.md` | 4.9k | a plugin in its own repository: make, check, test, configure, share |
+| `writing-plugins.md` | 5.2k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
 | `radius-sharing.md` | 6.7k | sharing a Pi through Radius: links at its Radius address, Radius accounts, the access report |
