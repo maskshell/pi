@@ -152,6 +152,8 @@
 - Added `WorkspaceChanges` (`/v1/server`): tells a plugin's handler when workspaces are archived, restored or removed, at least once and in order, also after a restart. See [I want to clean up when a workspace goes away](docs/recipes.md#i-want-to-clean-up-when-a-workspace-goes-away)
 - Added `TabMenuActions` (`/v1/web/layout`): plugins add items to a tab's own menu, given what the tab shows. They show by a right click on the tab, under ⋯ beside the pane's "+" for the tab it shows, and on a phone on the tab's page in the sheet of tabs (the ⋯ of its row). See [I want my item in a tab's menu](docs/recipes.md#i-want-my-item-in-a-tabs-menu)
 - Added `Pane.shows` (`/v1/web/layout`) for an app that places the pane grid: what each pane shows, so its tabs get plugins' items. Left out, tabs are as before. `SessionTab` and `PaneTabModel` have `shows` too
+- Added Share… and Settings to a tab's own menu, before what plugins add: on a thing's tab that thing's, on Chat the session's. Share, for who may share it, opens over the session; Settings open in a tab beside the chat. Share's title now names a session or place too ("Share Deploy fix"), also from the sidebar
+- Added a ⋯ to the title bar of a thing or place shown by itself (opened by a link, a search or the sidebar), with Share…, Settings and what plugins add to a tab's menu, also for a guest let in on the thing alone
 - Added `back` to `RowSheet` (`/v1/web`): an arrow back in the icon's place, for a sheet with pages of its own
 - Added `linksDevices: false` to `SignInProvider`: that provider's sign-ins can't sign in another device. Left out, they can, as before
 - Added the pieces the built-in tool sets and settings use: `switchedTools` also takes a function making the tools from the session's objects; `switchesTools` takes `namespace` (the set's own tools listed beside those it switches) and `makes`; `MANAGED`, `ManageOff`, `manageValue`, `serveManage`, `managedHeld`, `ManageSetting` and `ManageDraft` give a settings kind the "Agents in here can change this" switch. See [I want to give agents tools](docs/recipes.md#i-want-to-give-agents-tools)
@@ -179,6 +181,8 @@
 
 ### Changed
 
+- The command menu offers Share… and Copy invite link… only where you may share what is shown, and not for what is shared only through its place (a login, a machine, a tool set). Everybody had it before
+- The sidebar's menus have the order of a tab's: what changes a thing or place first, then Share…, Settings and plugins' items. Settings moved above plugins' items at the usual orders 70-89 of `CodingRailActions`, Disable here above Share…, and a thing has Share… too, where its kind is shared on its own and you may share it. "Open settings" on a thing reads "Settings"
 - These names mean something newer for plugins developed with this Pi Roam. Plugins written for 1.12 and older keep what they had, and the older one stays there under the second name, for a plugin that raises its dev dependency and still needs it, in its own stored data for example ([When other plugins use yours](docs/plugins.md#when-other-plugins-use-yours)):
 
   | Import | Name | The older one |
@@ -221,6 +225,7 @@
 - An install also says what came along and what the person should know of it: the agents' `pi__control__plugins__install` answers `with` and `notes`
 - Session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` files and the public address are at version 2: their kinds have `disabled` and `switchTool` as well. Code that uses version 1's members works unchanged
 - Global's Settings list Sign in another device and Sign-ins under You, beside Profile and Preferences
+- A thing's ⋯ in a place's Settings has Share… (for who may share the thing), Settings and the items plugins add to things in the sidebar (`CodingRailActions`, a kind's own in `CodingRailRows`), which so show there too. Disable here stands beside Rename and Move…, no longer in red at the end: that is Delete's place alone
 - Chrome on Android shows no bar of its own that offers to install Pi: the button in the settings opens the same prompt
 - A link from Sign in another device, opened on an iPhone, leads to the page that puts Pi on its home screen once it signed the phone in; Continue to Pi is there too. Elsewhere it opens Pi as before
 - A side entry with `tabs: "each"` opens another tab each time it is picked from "+"
@@ -231,8 +236,12 @@
 
 ### Fixed
 
+- On an iPhone, catching a gliding conversation with a finger and dragging on no longer throws the reader up, at worst to the conversation's start (iOS 27; before it, while an answer is written). In Safari, also before 27, the line that appears as the agent starts no longer moves what you read further up
+- In Safari and the Mac app, a conversation keeps following an answer as it is written: it could stop short of the end with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
+- Turning the steps of an activity line with the mouse wheel no longer stops a conversation from following its end ([#13888](https://github.com/earendil-works/pi/issues/13888))
+- Scrolling up through many very short messages in Safari and the Mac app no longer draws them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
-- Fixed the steps for an iPhone's home screen naming no place for Share on iOS 27, where it is behind ≡ in the address bar
+- Fixed the steps for an iPhone's home screen: they say where Share is on iOS 27 (behind ≡ in the address bar) and to tap View More, and stay readable above Safari's Share sheet
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again
 - Fixed bash commands that wait for a person's approval running without an answer once the rules that asked were disabled, deleted or no longer inherited, in the approvals recipe (`rc-approvals`). If your plugin started as a copy of it, take over its `worker.ts` and the `placeAtLeast` of its `contract.ts`
@@ -245,3 +254,5 @@
 - Fixed every plugin install on Windows failing with `EPERM` for a person without Developer Mode or administrator rights ([#13872](https://github.com/earendil-works/pi/issues/13872))
 - Fixed a plugin from git only saying that git isn't installed: it says how to get git on that system, and the next try finds it without a restart of the Pi (Windows still needs one). On a Mac without Apple's developer tools, neither an install nor an update check opens Apple's window offering them any more
 - Fixed sessions working on a remote machine (Radius, SSH, a sandbox): the machine's AGENTS.md files are there from the first request, files mentioned there can be read, and the servers in that machine's `~/.config/pi/mcp.json` start for the first time (the project's `.pi/mcp.json` too, where its switch is on). Look at that file before you update: its programs run there as soon as a session works on the machine. A server in it with the same name and public address as one from another machine's `mcp.json` you signed in to uses that sign-in too, its requests, with the tokens in them, leaving from the machine; one with the alias and address of an MCP server added in Settings doesn't run, that server is used. To keep the file from running, turn off "The machine's file" under "mcp.json" in a place's Settings (at Global for every place without its own). In a plugin, `OpenHarness.env` takes any context, also one of your own
+- Fixed the browser restyling the whole page for every element added to it, such as each word of a streaming answer, where a plugin's CSS has a `:has()` rule that checks elements high up in the page: two rules of the transcript and the Inbox caused it ([#13948](https://github.com/earendil-works/pi/issues/13948) by [@HazAT](https://github.com/HazAT))
+- Fixed part of the delay of each key typed into a session's composer in Safari and in Pi's Mac app, the longer the conversation the more: two rules of the session's frame and the composer made the browser check the whole conversation again for every key ([#13943](https://github.com/earendil-works/pi/issues/13943))
